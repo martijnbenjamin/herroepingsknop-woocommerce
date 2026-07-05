@@ -4,7 +4,7 @@ Tags: herroepingsrecht, herroepingsknop, woocommerce, webshop, consumentenrecht
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,9 @@ De plugin is gratis en wordt as-is aangeboden. Wil je het zonder gedoe geregeld 
 2. De instellingen in je WordPress-beheer.
 
 == Changelog ==
+
+= 1.3.0 =
+* Taalvariaties: instelbare taal (Nederlands / Engels) voor het formulier, de bevestigings- en meldingsmail. Standaard afgeleid van de site-taal. Uit te breiden met extra talen.
 
 = 1.2.0 =
 * Eerste publieke release: formulier op een eigen pagina, twee-staps-flow, huisstijl per shop, footer-link en shortcodes, optionele WooCommerce-koppeling.

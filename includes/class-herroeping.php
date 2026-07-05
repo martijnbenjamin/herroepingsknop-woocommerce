@@ -9,6 +9,8 @@
  *  - Ontvangstbevestiging naar consument (duurzame gegevensdrager) + melding naar eigenaar.
  *  - Footer-auto-injectie + shortcode [herroepingsknop].
  *  - Instellingenpagina onder Instellingen -> Herroepingsfunctie.
+ *  - Taalvariaties (nl/en) via een ingebouwde strings-dictionary; per site instelbaar,
+ *    default afgeleid van de WP-locale. Alle klantgerichte teksten lopen via t().
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -49,6 +51,162 @@ class D072_Herroeping {
 	}
 
 	/* ---------------------------------------------------------------------
+	 * Taal / strings-dictionary
+	 * ------------------------------------------------------------------- */
+
+	/** Ondersteunde talen. Uitbreiden = een blok toevoegen aan dict(). */
+	public function languages() {
+		return array(
+			'nl' => 'Nederlands',
+			'en' => 'English',
+		);
+	}
+
+	/** Default-taal, afgeleid van de WP-locale (en_* -> en, anders nl). */
+	public function default_lang() {
+		return ( 0 === strpos( (string) get_locale(), 'en' ) ) ? 'en' : 'nl';
+	}
+
+	/** Effectieve taal: instelling als geldig, anders locale-default. */
+	public function lang() {
+		$saved = get_option( self::OPTION, array() );
+		$l     = is_array( $saved ) && isset( $saved['taal'] ) ? $saved['taal'] : '';
+		return array_key_exists( $l, $this->languages() ) ? $l : $this->default_lang();
+	}
+
+	/**
+	 * Volledige strings-dictionary per taal. Bevat óók de default-waarden voor
+	 * de instelbare velden (footer_label_default, intro_default) zodat een
+	 * verse install in de juiste taal opstart.
+	 */
+	private function dict( $lang ) {
+		$all = array(
+			'nl' => array(
+				'footer_label_default' => 'Overeenkomst herroepen',
+				'intro_default'        => 'Heb je online een bestelling geplaatst en wil je daar binnen de bedenktijd van afzien? Vul dit formulier in om je aankoop te herroepen. Je ontvangt direct een bevestiging per e-mail.',
+				'page_title'           => 'Herroepen — %s',
+				'form_h1'              => 'Bestelling herroepen',
+				'errors_header'        => 'Controleer het volgende:',
+				'generic_error'        => 'Er ging iets mis. Probeer het opnieuw.',
+				'label_naam'           => 'Naam',
+				'label_email'          => 'E-mailadres',
+				'hint_email'           => 'Hierop ontvang je de bevestiging.',
+				'label_bestelnr'       => 'Bestelnummer of omschrijving van de bestelling',
+				'label_besteldatum'    => 'Besteldatum',
+				'hint_besteldatum'     => 'Optioneel. Bijvoorbeeld 12-06-2026.',
+				'label_reden'          => 'Reden (optioneel)',
+				'hint_reden'           => 'Je hoeft geen reden op te geven.',
+				'btn_next'             => 'Verder naar bevestigen',
+				'honeypot'             => 'Laat dit veld leeg',
+				'confirm_h1'           => 'Controleer en bevestig',
+				'confirm_lede'         => 'Klopt dit? Bevestig hieronder om je herroeping definitief in te dienen. Je ontvangt direct een bevestiging per e-mail.',
+				'btn_back'             => 'Terug',
+				'btn_confirm'          => 'Herroeping bevestigen',
+				'done_h1'              => 'Je herroeping is ontvangen',
+				'done_msg'             => 'We hebben je herroeping geregistreerd op %1$s. Er is een bevestiging gestuurd naar %2$s.',
+				'back_to_site'         => '&larr; Terug naar de website',
+				'err_naam'             => 'Vul je naam in.',
+				'err_email'            => 'Vul een geldig e-mailadres in.',
+				'err_bestelnr'         => 'Vul je bestelnummer of een omschrijving van de bestelling in.',
+				'th_naam'              => 'Naam',
+				'th_email'             => 'E-mailadres',
+				'th_bestelling'        => 'Bestelling',
+				'th_besteldatum'       => 'Besteldatum',
+				'th_reden'             => 'Reden',
+				'th_tijdstip'          => 'Tijdstip verklaring',
+				'date_long'            => 'd-m-Y \o\m H:i',
+				'date_short'           => 'd-m-Y H:i',
+				'mail_c_title'         => 'Bevestiging van je herroeping',
+				'mail_c_greeting'      => 'Beste %s,',
+				'mail_c_intro'         => 'We hebben je herroeping ontvangen. Hiermee bevestig je dat je de overeenkomst voor de onderstaande bestelling wilt ontbinden binnen de wettelijke bedenktijd.',
+				'mail_c_keep'          => 'Bewaar deze e-mail als bevestiging. We nemen contact met je op over de afhandeling en eventuele terugbetaling.',
+				'mail_c_regards'       => 'Met vriendelijke groet,',
+				'mail_c_subject'       => 'Bevestiging van je herroeping - %s',
+				'mail_o_title'         => 'Nieuwe herroeping ontvangen',
+				'mail_o_intro'         => 'Er is een herroeping ingediend via de herroepingsfunctie.',
+				'mail_o_wc'            => 'Gekoppelde WooCommerce-bestelling:',
+				'mail_o_dashboard'     => 'Bekijk in het dashboard',
+				'mail_o_subject'       => 'Nieuwe herroeping: %s',
+				'rec_title'            => 'Herroeping %1$s - %2$s',
+				'rec_no_nr'            => '(geen nr)',
+				'rec_naam'             => 'Naam',
+				'rec_email'            => 'E-mail',
+				'rec_bestelnr'         => 'Bestelnummer / omschrijving',
+				'rec_besteldatum'      => 'Besteldatum (opgegeven)',
+				'rec_reden'            => 'Reden',
+				'rec_tijdstip'         => 'Tijdstip verklaring',
+			),
+			'en' => array(
+				'footer_label_default' => 'Withdraw your order',
+				'intro_default'        => 'Did you place an order online and would you like to cancel it within the cooling-off period? Fill in this form to withdraw your purchase. You will receive a confirmation by email right away.',
+				'page_title'           => 'Withdraw — %s',
+				'form_h1'              => 'Withdraw your order',
+				'errors_header'        => 'Please check the following:',
+				'generic_error'        => 'Something went wrong. Please try again.',
+				'label_naam'           => 'Name',
+				'label_email'          => 'Email address',
+				'hint_email'           => 'The confirmation will be sent here.',
+				'label_bestelnr'       => 'Order number or description of the order',
+				'label_besteldatum'    => 'Order date',
+				'hint_besteldatum'     => 'Optional. For example 12-06-2026.',
+				'label_reden'          => 'Reason (optional)',
+				'hint_reden'           => 'You are not required to give a reason.',
+				'btn_next'             => 'Continue to confirmation',
+				'honeypot'             => 'Leave this field empty',
+				'confirm_h1'           => 'Review and confirm',
+				'confirm_lede'         => 'Is this correct? Confirm below to submit your withdrawal. You will receive a confirmation by email right away.',
+				'btn_back'             => 'Back',
+				'btn_confirm'          => 'Confirm withdrawal',
+				'done_h1'              => 'Your withdrawal has been received',
+				'done_msg'             => 'We registered your withdrawal on %1$s. A confirmation has been sent to %2$s.',
+				'back_to_site'         => '&larr; Back to the website',
+				'err_naam'             => 'Please enter your name.',
+				'err_email'            => 'Please enter a valid email address.',
+				'err_bestelnr'         => 'Please enter your order number or a description of the order.',
+				'th_naam'              => 'Name',
+				'th_email'             => 'Email address',
+				'th_bestelling'        => 'Order',
+				'th_besteldatum'       => 'Order date',
+				'th_reden'             => 'Reason',
+				'th_tijdstip'          => 'Time of declaration',
+				'date_long'            => 'd-m-Y \a\t H:i',
+				'date_short'           => 'd-m-Y H:i',
+				'mail_c_title'         => 'Confirmation of your withdrawal',
+				'mail_c_greeting'      => 'Dear %s,',
+				'mail_c_intro'         => 'We have received your withdrawal. With this you confirm that you wish to cancel the contract for the order below within the statutory cooling-off period.',
+				'mail_c_keep'          => 'Please keep this email as confirmation. We will contact you about the processing and any refund.',
+				'mail_c_regards'       => 'Kind regards,',
+				'mail_c_subject'       => 'Confirmation of your withdrawal - %s',
+				'mail_o_title'         => 'New withdrawal received',
+				'mail_o_intro'         => 'A withdrawal has been submitted through the withdrawal form.',
+				'mail_o_wc'            => 'Linked WooCommerce order:',
+				'mail_o_dashboard'     => 'View in the dashboard',
+				'mail_o_subject'       => 'New withdrawal: %s',
+				'rec_title'            => 'Withdrawal %1$s - %2$s',
+				'rec_no_nr'            => '(no number)',
+				'rec_naam'             => 'Name',
+				'rec_email'            => 'Email',
+				'rec_bestelnr'         => 'Order number / description',
+				'rec_besteldatum'      => 'Order date (as given)',
+				'rec_reden'            => 'Reason',
+				'rec_tijdstip'         => 'Time of declaration',
+			),
+		);
+		return isset( $all[ $lang ] ) ? $all[ $lang ] : $all['nl'];
+	}
+
+	/**
+	 * Vertaalde string in de effectieve taal. Extra argumenten worden via
+	 * vsprintf ingevuld (gebruik %s / %1$s in de dictionary-waarde).
+	 */
+	public function t( $key ) {
+		$d = $this->dict( $this->lang() );
+		$s = isset( $d[ $key ] ) ? $d[ $key ] : $key;
+		$args = array_slice( func_get_args(), 1 );
+		return $args ? vsprintf( $s, $args ) : $s;
+	}
+
+	/* ---------------------------------------------------------------------
 	 * Config
 	 * ------------------------------------------------------------------- */
 
@@ -56,8 +214,11 @@ class D072_Herroeping {
 		$woo_from = get_option( 'woocommerce_email_from_address' );
 		$owner    = $woo_from ? $woo_from : get_option( 'admin_email' );
 		$woo_name = get_option( 'woocommerce_email_from_name' );
+		$dl       = $this->default_lang();
+		$dict     = $this->dict( $dl );
 
 		return array(
+			'taal'            => $dl,
 			'shopnaam'        => get_bloginfo( 'name' ),
 			'eigenaar_email'  => $owner,
 			'afzender_naam'   => $woo_name ? $woo_name : get_bloginfo( 'name' ),
@@ -66,8 +227,8 @@ class D072_Herroeping {
 			'logo_url'        => '',
 			'pagina_id'       => 0,
 			'footer_injectie' => 1,
-			'footer_label'    => 'Overeenkomst herroepen',
-			'intro_tekst'     => 'Heb je online een bestelling geplaatst en wil je daar binnen de bedenktijd van afzien? Vul dit formulier in om je aankoop te herroepen. Je ontvangt direct een bevestiging per e-mail.',
+			'footer_label'    => $dict['footer_label_default'],
+			'intro_tekst'     => $dict['intro_default'],
 		);
 	}
 
@@ -220,7 +381,7 @@ class D072_Herroeping {
 
 		// Vervolgstappen vereisen een geldige nonce + lege honeypot.
 		if ( $this->is_bot() || ! $this->check_nonce() ) {
-			return $this->view_form( array( 'Er ging iets mis. Probeer het opnieuw.' ), $this->collect_input(), $action );
+			return $this->view_form( array( $this->t( 'generic_error' ) ), $this->collect_input(), $action );
 		}
 
 		$in     = $this->collect_input();
@@ -258,13 +419,13 @@ class D072_Herroeping {
 	private function validate( $in ) {
 		$errors = array();
 		if ( '' === $in['naam'] ) {
-			$errors[] = 'Vul je naam in.';
+			$errors[] = $this->t( 'err_naam' );
 		}
 		if ( '' === $in['email'] || ! is_email( $in['email'] ) ) {
-			$errors[] = 'Vul een geldig e-mailadres in.';
+			$errors[] = $this->t( 'err_email' );
 		}
 		if ( '' === $in['bestelnr'] ) {
-			$errors[] = 'Vul je bestelnummer of een omschrijving van de bestelling in.';
+			$errors[] = $this->t( 'err_bestelnr' );
 		}
 		return $errors;
 	}
@@ -283,14 +444,14 @@ class D072_Herroeping {
 	 * ------------------------------------------------------------------- */
 
 	private function record( $in, $tijdstip ) {
-		$title = sprintf( 'Herroeping %s — %s', $in['bestelnr'] ? $in['bestelnr'] : '(geen nr)', $in['naam'] );
+		$title = $this->t( 'rec_title', $in['bestelnr'] ? $in['bestelnr'] : $this->t( 'rec_no_nr' ), $in['naam'] );
 
-		$content  = "Naam: {$in['naam']}\n";
-		$content .= "E-mail: {$in['email']}\n";
-		$content .= "Bestelnummer / omschrijving: {$in['bestelnr']}\n";
-		$content .= "Besteldatum (opgegeven): {$in['besteldatum']}\n";
-		$content .= "Reden: {$in['reden']}\n";
-		$content .= "Tijdstip verklaring: {$tijdstip}\n";
+		$content  = $this->t( 'rec_naam' ) . ": {$in['naam']}\n";
+		$content .= $this->t( 'rec_email' ) . ": {$in['email']}\n";
+		$content .= $this->t( 'rec_bestelnr' ) . ": {$in['bestelnr']}\n";
+		$content .= $this->t( 'rec_besteldatum' ) . ": {$in['besteldatum']}\n";
+		$content .= $this->t( 'rec_reden' ) . ": {$in['reden']}\n";
+		$content .= $this->t( 'rec_tijdstip' ) . ": {$tijdstip}\n";
 
 		$id = wp_insert_post(
 			array(
@@ -329,43 +490,42 @@ class D072_Herroeping {
 	private function mail_consument( $in, $tijdstip ) {
 		$shop = $this->opt( 'shopnaam' );
 		$body = $this->email_wrap(
-			'Bevestiging van je herroeping',
-			'<p style="margin:0 0 14px;">Beste ' . esc_html( $in['naam'] ) . ',</p>'
-			. '<p style="margin:0 0 14px;">We hebben je herroeping ontvangen. Hiermee bevestig je dat je de overeenkomst voor de onderstaande bestelling wilt ontbinden binnen de wettelijke bedenktijd.</p>'
+			$this->t( 'mail_c_title' ),
+			'<p style="margin:0 0 14px;">' . sprintf( esc_html( $this->t( 'mail_c_greeting' ) ), esc_html( $in['naam'] ) ) . '</p>'
+			. '<p style="margin:0 0 14px;">' . esc_html( $this->t( 'mail_c_intro' ) ) . '</p>'
 			. $this->detail_table( $in, $tijdstip )
-			. '<p style="margin:14px 0 0;">Bewaar deze e-mail als bevestiging. We nemen contact met je op over de afhandeling en eventuele terugbetaling.</p>'
-			. '<p style="margin:14px 0 0;">Met vriendelijke groet,<br>' . esc_html( $shop ) . '</p>'
+			. '<p style="margin:14px 0 0;">' . esc_html( $this->t( 'mail_c_keep' ) ) . '</p>'
+			. '<p style="margin:14px 0 0;">' . esc_html( $this->t( 'mail_c_regards' ) ) . '<br>' . esc_html( $shop ) . '</p>'
 		);
 
 		wp_mail(
 			$in['email'],
-			sprintf( 'Bevestiging van je herroeping — %s', $shop ),
+			$this->t( 'mail_c_subject', $shop ),
 			$body,
 			$this->mail_headers()
 		);
 	}
 
 	private function mail_eigenaar( $in, $tijdstip, $id ) {
-		$shop = $this->opt( 'shopnaam' );
 		$link = $id && ! is_wp_error( $id ) ? get_edit_post_link( $id, '' ) : '';
 
 		$extra = '';
 		$order = $this->find_order( $in );
 		if ( $order ) {
-			$extra = '<p style="margin:14px 0 0;"><strong>Gekoppelde WooCommerce-bestelling:</strong> #' . esc_html( $order->get_id() ) . ' (' . esc_html( wc_get_order_status_name( $order->get_status() ) ) . ')</p>';
+			$extra = '<p style="margin:14px 0 0;"><strong>' . esc_html( $this->t( 'mail_o_wc' ) ) . '</strong> #' . esc_html( $order->get_id() ) . ' (' . esc_html( wc_get_order_status_name( $order->get_status() ) ) . ')</p>';
 		}
 
 		$body = $this->email_wrap(
-			'Nieuwe herroeping ontvangen',
-			'<p style="margin:0 0 14px;">Er is een herroeping ingediend via de herroepingsfunctie.</p>'
+			$this->t( 'mail_o_title' ),
+			'<p style="margin:0 0 14px;">' . esc_html( $this->t( 'mail_o_intro' ) ) . '</p>'
 			. $this->detail_table( $in, $tijdstip )
 			. $extra
-			. ( $link ? '<p style="margin:14px 0 0;"><a href="' . esc_url( $link ) . '" style="color:' . esc_attr( $this->accent() ) . ';">Bekijk in het dashboard</a></p>' : '' )
+			. ( $link ? '<p style="margin:14px 0 0;"><a href="' . esc_url( $link ) . '" style="color:' . esc_attr( $this->accent() ) . ';">' . esc_html( $this->t( 'mail_o_dashboard' ) ) . '</a></p>' : '' )
 		);
 
 		wp_mail(
 			$this->opt( 'eigenaar_email' ),
-			sprintf( 'Nieuwe herroeping: %s', $in['bestelnr'] ? $in['bestelnr'] : $in['naam'] ),
+			$this->t( 'mail_o_subject', $in['bestelnr'] ? $in['bestelnr'] : $in['naam'] ),
 			$body,
 			$this->mail_headers()
 		);
@@ -423,13 +583,14 @@ class D072_Herroeping {
 		$accent = $this->accent();
 		$ink    = $this->ink_on( $accent );
 		$logo   = $this->logo_html( 44 );
+		$title  = esc_html( $this->t( 'page_title', $this->opt( 'shopnaam' ) ) );
 		?><!DOCTYPE html>
 <html <?php language_attributes(); ?>>
 <head>
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex,nofollow">
-	<title>Herroepen — <?php echo $shop; ?></title>
+	<title><?php echo $title; ?></title>
 	<style>
 		body{margin:0;background:#f4f4f5;color:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;}
 		.d072-wrap{max-width:640px;margin:0 auto;padding:40px 20px;}
@@ -473,11 +634,11 @@ class D072_Herroeping {
 			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '' )
 		);
 
-		$html  = '<h1>Bestelling herroepen</h1>';
+		$html  = '<h1>' . esc_html( $this->t( 'form_h1' ) ) . '</h1>';
 		$html .= '<p class="d072-lede">' . esc_html( $this->opt( 'intro_tekst' ) ) . '</p>';
 
 		if ( $errors ) {
-			$html .= '<div class="d072-errors"><strong>Controleer het volgende:</strong><ul>';
+			$html .= '<div class="d072-errors"><strong>' . esc_html( $this->t( 'errors_header' ) ) . '</strong><ul>';
 			foreach ( $errors as $e ) {
 				$html .= '<li>' . esc_html( $e ) . '</li>';
 			}
@@ -487,13 +648,13 @@ class D072_Herroeping {
 		$html .= '<form method="post" action="' . esc_url( $action ) . '">';
 		$html .= wp_nonce_field( self::NONCE, self::NONCE, true, false );
 		$html .= '<input type="hidden" name="d072_step" value="bevestig">';
-		$html .= '<label class="d072-hp" aria-hidden="true">Laat dit veld leeg<input type="text" name="website" tabindex="-1" autocomplete="off"></label>';
-		$html .= $this->field( 'naam', 'Naam', $in['naam'] );
-		$html .= $this->field( 'email', 'E-mailadres', $in['email'], 'email', true, 'Hierop ontvang je de bevestiging.' );
-		$html .= $this->field( 'bestelnr', 'Bestelnummer of omschrijving van de bestelling', $in['bestelnr'] );
-		$html .= $this->field( 'besteldatum', 'Besteldatum', $in['besteldatum'], 'text', false, 'Optioneel. Bijvoorbeeld 12-06-2026.' );
-		$html .= $this->field( 'reden', 'Reden (optioneel)', $in['reden'], 'textarea', false, 'Je hoeft geen reden op te geven.' );
-		$html .= '<button type="submit" class="d072-btn">Verder naar bevestigen</button>';
+		$html .= '<label class="d072-hp" aria-hidden="true">' . esc_html( $this->t( 'honeypot' ) ) . '<input type="text" name="website" tabindex="-1" autocomplete="off"></label>';
+		$html .= $this->field( 'naam', $this->t( 'label_naam' ), $in['naam'] );
+		$html .= $this->field( 'email', $this->t( 'label_email' ), $in['email'], 'email', true, $this->t( 'hint_email' ) );
+		$html .= $this->field( 'bestelnr', $this->t( 'label_bestelnr' ), $in['bestelnr'] );
+		$html .= $this->field( 'besteldatum', $this->t( 'label_besteldatum' ), $in['besteldatum'], 'text', false, $this->t( 'hint_besteldatum' ) );
+		$html .= $this->field( 'reden', $this->t( 'label_reden' ), $in['reden'], 'textarea', false, $this->t( 'hint_reden' ) );
+		$html .= '<button type="submit" class="d072-btn">' . esc_html( $this->t( 'btn_next' ) ) . '</button>';
 		$html .= '</form>';
 
 		return $html;
@@ -501,16 +662,16 @@ class D072_Herroeping {
 
 	private function detail_table( $in, $tijdstip ) {
 		$rows  = '<table class="d072-summary">';
-		$rows .= '<tr><th>Naam</th><td>' . esc_html( $in['naam'] ) . '</td></tr>';
-		$rows .= '<tr><th>E-mailadres</th><td>' . esc_html( $in['email'] ) . '</td></tr>';
-		$rows .= '<tr><th>Bestelling</th><td>' . esc_html( $in['bestelnr'] ) . '</td></tr>';
+		$rows .= '<tr><th>' . esc_html( $this->t( 'th_naam' ) ) . '</th><td>' . esc_html( $in['naam'] ) . '</td></tr>';
+		$rows .= '<tr><th>' . esc_html( $this->t( 'th_email' ) ) . '</th><td>' . esc_html( $in['email'] ) . '</td></tr>';
+		$rows .= '<tr><th>' . esc_html( $this->t( 'th_bestelling' ) ) . '</th><td>' . esc_html( $in['bestelnr'] ) . '</td></tr>';
 		if ( '' !== $in['besteldatum'] ) {
-			$rows .= '<tr><th>Besteldatum</th><td>' . esc_html( $in['besteldatum'] ) . '</td></tr>';
+			$rows .= '<tr><th>' . esc_html( $this->t( 'th_besteldatum' ) ) . '</th><td>' . esc_html( $in['besteldatum'] ) . '</td></tr>';
 		}
 		if ( '' !== $in['reden'] ) {
-			$rows .= '<tr><th>Reden</th><td>' . nl2br( esc_html( $in['reden'] ) ) . '</td></tr>';
+			$rows .= '<tr><th>' . esc_html( $this->t( 'th_reden' ) ) . '</th><td>' . nl2br( esc_html( $in['reden'] ) ) . '</td></tr>';
 		}
-		$rows .= '<tr><th>Tijdstip verklaring</th><td>' . esc_html( mysql2date( 'd-m-Y H:i', $tijdstip ) ) . '</td></tr>';
+		$rows .= '<tr><th>' . esc_html( $this->t( 'th_tijdstip' ) ) . '</th><td>' . esc_html( mysql2date( $this->t( 'date_short' ), $tijdstip ) ) . '</td></tr>';
 		$rows .= '</table>';
 		return $rows;
 	}
@@ -519,8 +680,8 @@ class D072_Herroeping {
 		$action = $action ? $action : $this->form_url();
 		$now    = current_time( 'mysql' );
 
-		$html  = '<h1>Controleer en bevestig</h1>';
-		$html .= '<p class="d072-lede">Klopt dit? Bevestig hieronder om je herroeping definitief in te dienen. Je ontvangt direct een bevestiging per e-mail.</p>';
+		$html  = '<h1>' . esc_html( $this->t( 'confirm_h1' ) ) . '</h1>';
+		$html .= '<p class="d072-lede">' . esc_html( $this->t( 'confirm_lede' ) ) . '</p>';
 		$html .= $this->detail_table( $in, $now );
 
 		$html .= '<form method="post" action="' . esc_url( $action ) . '" style="margin-top:22px;">';
@@ -530,18 +691,18 @@ class D072_Herroeping {
 			$html .= '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $in[ $k ] ) . '">';
 		}
 		$html .= '<input type="hidden" name="website" value="">';
-		$html .= '<a href="' . esc_url( $action ) . '" class="d072-btn-ghost">Terug</a>';
-		$html .= '<button type="submit" class="d072-btn">Herroeping bevestigen</button>';
+		$html .= '<a href="' . esc_url( $action ) . '" class="d072-btn-ghost">' . esc_html( $this->t( 'btn_back' ) ) . '</a>';
+		$html .= '<button type="submit" class="d072-btn">' . esc_html( $this->t( 'btn_confirm' ) ) . '</button>';
 		$html .= '</form>';
 
 		return $html;
 	}
 
 	private function view_done( $in, $tijdstip ) {
-		$html  = '<h1>Je herroeping is ontvangen</h1>';
-		$html .= '<div class="d072-ok">We hebben je herroeping geregistreerd op ' . esc_html( mysql2date( 'd-m-Y \o\m H:i', $tijdstip ) ) . '. Er is een bevestiging gestuurd naar ' . esc_html( $in['email'] ) . '.</div>';
+		$html  = '<h1>' . esc_html( $this->t( 'done_h1' ) ) . '</h1>';
+		$html .= '<div class="d072-ok">' . esc_html( $this->t( 'done_msg', mysql2date( $this->t( 'date_long' ), $tijdstip ), $in['email'] ) ) . '</div>';
 		$html .= $this->detail_table( $in, $tijdstip );
-		$html .= '<a class="d072-back" href="' . esc_url( home_url( '/' ) ) . '">&larr; Terug naar de website</a>';
+		$html .= '<a class="d072-back" href="' . esc_url( home_url( '/' ) ) . '">' . esc_html( $this->t( 'back_to_site' ) ) . '</a>';
 		return $html;
 	}
 
@@ -622,7 +783,7 @@ class D072_Herroeping {
 	}
 
 	/* ---------------------------------------------------------------------
-	 * Instellingenpagina
+	 * Instellingenpagina (admin-facing, Nederlands)
 	 * ------------------------------------------------------------------- */
 
 	public function settings_page() {
@@ -646,6 +807,7 @@ class D072_Herroeping {
 	public function sanitize_settings( $input ) {
 		$d = $this->defaults();
 		return array(
+			'taal'            => isset( $input['taal'] ) && array_key_exists( $input['taal'], $this->languages() ) ? $input['taal'] : $d['taal'],
 			'shopnaam'        => isset( $input['shopnaam'] ) ? sanitize_text_field( $input['shopnaam'] ) : $d['shopnaam'],
 			'eigenaar_email'  => isset( $input['eigenaar_email'] ) && is_email( $input['eigenaar_email'] ) ? sanitize_email( $input['eigenaar_email'] ) : $d['eigenaar_email'],
 			'afzender_naam'   => isset( $input['afzender_naam'] ) ? sanitize_text_field( $input['afzender_naam'] ) : $d['afzender_naam'],
@@ -671,6 +833,15 @@ class D072_Herroeping {
 			<form method="post" action="options.php">
 				<?php settings_fields( 'd072_herr_group' ); ?>
 				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="taal">Taal van het formulier</label></th>
+						<td><select name="<?php echo esc_attr( self::OPTION ); ?>[taal]" id="taal">
+							<?php foreach ( $this->languages() as $code => $naam ) : ?>
+								<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $o['taal'], $code ); ?>><?php echo esc_html( $naam ); ?></option>
+							<?php endforeach; ?>
+							</select>
+						<p class="description">Taal van het klant-formulier, de bevestigings- en meldingsmail. Zet dit op de taal van de webshop. Standaard afgeleid van de site-taal. De introtekst en knoptekst hieronder pas je zelf aan bij een taalwissel.</p></td>
+					</tr>
 					<tr>
 						<th scope="row"><label for="shopnaam">Shopnaam</label></th>
 						<td><input name="<?php echo esc_attr( self::OPTION ); ?>[shopnaam]" id="shopnaam" type="text" class="regular-text" value="<?php echo esc_attr( $o['shopnaam'] ); ?>"></td>
