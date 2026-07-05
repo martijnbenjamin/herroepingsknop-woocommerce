@@ -84,6 +84,9 @@ class D072_Herroeping {
 			'nl' => array(
 				'footer_label_default' => 'Overeenkomst herroepen',
 				'intro_default'        => 'Heb je online een bestelling geplaatst en wil je daar binnen de bedenktijd van afzien? Vul dit formulier in om je aankoop te herroepen. Je ontvangt direct een bevestiging per e-mail.',
+				'cpt_name'             => 'Herroepingen',
+				'cpt_singular'         => 'Herroeping',
+				'cpt_menu'             => 'Herroepingen',
 				'page_title'           => 'Herroepen — %s',
 				'form_h1'              => 'Bestelling herroepen',
 				'errors_header'        => 'Controleer het volgende:',
@@ -139,6 +142,9 @@ class D072_Herroeping {
 			'en' => array(
 				'footer_label_default' => 'Withdraw your order',
 				'intro_default'        => 'Did you place an order online and would you like to cancel it within the cooling-off period? Fill in this form to withdraw your purchase. You will receive a confirmation by email right away.',
+				'cpt_name'             => 'Withdrawals',
+				'cpt_singular'         => 'Withdrawal',
+				'cpt_menu'             => 'Withdrawals',
 				'page_title'           => 'Withdraw — %s',
 				'form_h1'              => 'Withdraw your order',
 				'errors_header'        => 'Please check the following:',
@@ -313,9 +319,9 @@ class D072_Herroeping {
 			self::CPT,
 			array(
 				'labels'          => array(
-					'name'          => 'Herroepingen',
-					'singular_name' => 'Herroeping',
-					'menu_name'     => 'Herroepingen',
+					'name'          => $this->t( 'cpt_name' ),
+					'singular_name' => $this->t( 'cpt_singular' ),
+					'menu_name'     => $this->t( 'cpt_menu' ),
 				),
 				'public'          => false,
 				'show_ui'         => true,
