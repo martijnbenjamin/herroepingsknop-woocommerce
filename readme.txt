@@ -4,7 +4,7 @@ Tags: herroepingsrecht, herroepingsknop, woocommerce, webshop, consumentenrecht
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,13 +16,14 @@ Sinds 19 juni 2026 (EU-Richtlijn 2023/2673) moet een klant zijn online bestellin
 
 Kenmerken:
 
-* Herroepingsformulier via de shortcode `[herroepingsformulier]` of de route `/herroeping/`.
+* Herroepingsformulier als blok in de blokeditor, via de shortcode `[herroepingsformulier]` of de route `/herroeping/`.
 * Twee-staps-flow: invullen, controleren en bevestigen, klaar.
 * Automatische bevestiging naar de klant en een melding naar de webshop, met vastgelegd tijdstip.
 * Elke herroeping vastgelegd in het beheer onder "Herroepingen".
 * Aanpasbaar aan de huisstijl: accentkleur en optioneel logo.
-* Knop via de shortcode `[herroepingsknop]` of een automatische footer-link.
-* Werkt met en zonder WooCommerce.
+* Knop als blok, via de shortcode `[herroepingsknop]` of als eenvoudige link onder de footer.
+* Werkt met en zonder WooCommerce. Met WooCommerce staat er in Mijn account een knop Herroepen bij de bestelling, met een vooringevuld formulier.
+* Sluit aan op de privacytools van WordPress: gegevens uit herroepingen exporteren en wissen, en een tekstvoorstel voor het privacybeleid.
 * Nonce en honeypot tegen spam. Geen externe diensten, geen tracking, geen licentiekosten.
 
 Liever laten regelen? 072DESIGN installeert en configureert de plugin voor je in je eigen huisstijl. Kijk op https://072design.nl.
@@ -31,9 +32,10 @@ Liever laten regelen? 072DESIGN installeert en configureert de plugin voor je in
 
 1. Upload de map naar `wp-content/plugins/`.
 2. Activeer de plugin in je WordPress-beheer.
-3. Ga naar Instellingen, Herroepingsfunctie en vul shopnaam, e-mailadres, accentkleur en eventueel een logo in.
-4. Maak een pagina met de shortcode `[herroepingsformulier]` en kies die pagina in de instellingen.
-5. Link er in je footermenu naartoe.
+3. De plugin zet een conceptpagina klaar met het herroepingsformulier erop. Volg de melding in je beheer: publiceer de pagina en zet de link in je footermenu.
+4. Ga naar Instellingen, Herroepingsfunctie en vul shopnaam, e-mailadres, accentkleur en eventueel een logo in.
+
+Liever zelf plaatsen? Gebruik de blokken Herroepingsformulier en Herroepingsknop, of de shortcodes `[herroepingsformulier]` en `[herroepingsknop]`.
 
 == Frequently Asked Questions ==
 
@@ -52,6 +54,13 @@ De plugin is gratis en wordt as-is aangeboden. Wil je het zonder gedoe geregeld 
 2. De instellingen in je WordPress-beheer.
 
 == Changelog ==
+
+= 1.5.0 =
+* WooCommerce: knop Herroepen per bestelling in Mijn account. De ingelogde klant komt op het formulier met naam, e-mailadres, bestelnummer en besteldatum al ingevuld, en de herroeping wordt aan die bestelling gekoppeld. In te stellen tot hoeveel dagen na het afronden de knop zichtbaar is; 0 zet hem uit.
+* Privacytools van WordPress: de gegevens uit herroepingen gaan mee in een export van persoonsgegevens. Bij een verwijderverzoek blijven herroepingen standaard bewaard; wissen is aan te zetten in de instellingen.
+* Tekstvoorstel voor het privacybeleid in de beleidsgids van WordPress.
+* Blokeditor: de blokken Herroepingsformulier en Herroepingsknop, naast de bestaande shortcodes.
+* Nieuwe installatie: de plugin zet een conceptpagina met het formulier klaar en toont in het beheer wat er nog moet gebeuren (pagina publiceren, link plaatsen). De link onder de footer staat bij een nieuwe installatie uit. Bestaande installaties veranderen niet.
 
 = 1.4.0 =
 * Een herroeping wordt één keer verwerkt. Verversen van de bevestigingspagina of een dubbele klik geeft geen tweede herroeping en geen tweede mail meer.

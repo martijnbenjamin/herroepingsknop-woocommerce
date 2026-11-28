@@ -13,6 +13,13 @@
  *  - Instellingenpagina onder Instellingen -> Herroepingsfunctie.
  *  - Beheerlijst met de volledige verklaring en de uitkomst van de bevestigingsmail.
  *  - Rem op het aantal verzendingen per verbinding en per e-mailadres.
+ *  - WooCommerce: knop "Herroepen" per bestelling in Mijn account, met een
+ *    vooringevuld formulier voor de ingelogde klant.
+ *  - Blokken voor de blokeditor: herroepingsformulier en herroepingsknop.
+ *  - Eerste installatie: een conceptpagina met het formulier klaarzetten en een
+ *    melding in het beheer tot de pagina is gepubliceerd en de link is geplaatst.
+ *  - Privacytools van WordPress: exporteren en wissen van persoonsgegevens uit
+ *    herroepingen, en een tekstvoorstel voor het privacybeleid.
  *  - Taalvariaties (nl/en) via een ingebouwde strings-dictionary; per site instelbaar,
  *    default afgeleid van de WP-locale. Alle klantgerichte teksten lopen via t().
  */
@@ -28,6 +35,7 @@ class D072_Herroeping {
 	const QUERYVAR = 'herroeping';
 	const NONCE    = 'd072_herr_nonce';
 	const DONEVAR  = 'd072_klaar';
+	const SETUP    = 'd072_herr_setup';
 
 	/** Maximale lengte per invoerveld. */
 	const MAXLEN = array(
@@ -55,7 +63,9 @@ class D072_Herroeping {
 
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_cpt' ) );
+		add_action( 'init', array( $this, 'maybe_setup' ) ); // vóór register_rewrite: leest d072_herr_flushed.
 		add_action( 'init', array( $this, 'register_rewrite' ) );
+		add_action( 'init', array( $this, 'register_blocks' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
 		add_action( 'template_redirect', array( $this, 'handle_submit' ), 5 );
 		add_action( 'template_redirect', array( $this, 'maybe_render' ) );
@@ -65,9 +75,16 @@ class D072_Herroeping {
 		add_shortcode( 'herroepingsknop', array( $this, 'shortcode_button' ) );
 		add_shortcode( 'herroepingsformulier', array( $this, 'shortcode_formulier' ) );
 
+		add_filter( 'woocommerce_my_account_my_orders_actions', array( $this, 'account_order_action' ), 10, 2 );
+		add_filter( 'wp_privacy_personal_data_exporters', array( $this, 'register_exporter' ) );
+		add_filter( 'wp_privacy_personal_data_erasers', array( $this, 'register_eraser' ) );
+
 		if ( is_admin() ) {
 			add_action( 'admin_menu', array( $this, 'settings_page' ) );
 			add_action( 'admin_init', array( $this, 'register_settings' ) );
+			add_action( 'admin_init', array( $this, 'privacy_policy_content' ) );
+			add_action( 'admin_notices', array( $this, 'setup_notice' ) );
+			add_action( 'admin_post_d072_herr_setup', array( $this, 'setup_action' ) );
 			add_filter( 'manage_' . self::CPT . '_posts_columns', array( $this, 'admin_columns' ) );
 			add_action( 'manage_' . self::CPT . '_posts_custom_column', array( $this, 'admin_column' ), 10, 2 );
 		}
@@ -174,6 +191,21 @@ class D072_Herroeping {
 				'mail_sent'            => 'Verstuurd',
 				'mail_failed'          => 'Niet verstuurd',
 				'mail_unknown'         => 'Onbekend',
+				'account_btn'          => 'Herroepen',
+				'page_default_title'   => 'Overeenkomst herroepen',
+				'page_default_slug'    => 'herroepen',
+				'block_form_title'     => 'Herroepingsformulier',
+				'block_form_desc'      => 'Het formulier waarmee een klant zijn bestelling herroept.',
+				'block_form_hint'      => 'Op de site staat hier het herroepingsformulier. Kies deze pagina daarna bij Instellingen, Herroepingsfunctie, zodat knop en link ernaartoe wijzen.',
+				'block_btn_title'      => 'Herroepingsknop',
+				'block_btn_desc'       => 'Knop of link naar het herroepingsformulier.',
+				'block_label'          => 'Tekst',
+				'block_label_help'     => 'Leeg laten gebruikt de tekst uit de instellingen.',
+				'block_style'          => 'Weergave',
+				'block_style_button'   => 'Knop',
+				'block_style_link'     => 'Link',
+				'privacy_retained'     => '%s is bewaard als vastlegging van de verklaring.',
+				'privacy_policy'       => 'Als je het herroepingsformulier invult, leggen we je naam, je e-mailadres, het bestelnummer of de omschrijving van de bestelling, de besteldatum, de reden die je opgeeft en het tijdstip van je verklaring vast. Dat doen we om je herroeping te verwerken en om te kunnen aantonen wanneer je die hebt gedaan. Je ontvangt een bevestiging per e-mail en wij krijgen een melding met dezelfde gegevens. Om misbruik van het formulier te beperken bewaren we een uur lang een hash van je IP-adres en van je e-mailadres.',
 			),
 			'en' => array(
 				'footer_label_default' => 'Withdraw your order',
@@ -245,6 +277,21 @@ class D072_Herroeping {
 				'mail_sent'            => 'Sent',
 				'mail_failed'          => 'Not sent',
 				'mail_unknown'         => 'Unknown',
+				'account_btn'          => 'Withdraw',
+				'page_default_title'   => 'Withdraw from contract',
+				'page_default_slug'    => 'withdraw',
+				'block_form_title'     => 'Withdrawal form',
+				'block_form_desc'      => 'The form a customer uses to withdraw from an order.',
+				'block_form_hint'      => 'The withdrawal form is shown here on the site. Then select this page under Settings, Herroepingsfunctie, so the button and link point to it.',
+				'block_btn_title'      => 'Withdrawal button',
+				'block_btn_desc'       => 'Button or link to the withdrawal form.',
+				'block_label'          => 'Text',
+				'block_label_help'     => 'Leave empty to use the text from the settings.',
+				'block_style'          => 'Display',
+				'block_style_button'   => 'Button',
+				'block_style_link'     => 'Link',
+				'privacy_retained'     => '%s has been retained as a record of the declaration.',
+				'privacy_policy'       => 'When you fill in the withdrawal form, we record your name, your email address, the order number or description of the order, the order date, the reason you give and the time of your declaration. We do this to process your withdrawal and to be able to show when you made it. You receive a confirmation by email and we receive a notification with the same details. To limit abuse of the form, we keep a hash of your IP address and of your email address for one hour.',
 			),
 		);
 		return isset( $all[ $lang ] ) ? $all[ $lang ] : $all['nl'];
@@ -281,7 +328,11 @@ class D072_Herroeping {
 			'accent'          => '#1a1a1a',
 			'logo_url'        => '',
 			'pagina_id'       => 0,
-			'footer_injectie' => 1,
+			// Standaard uit: de link hoort in het menu of de footer van het thema.
+			// Installaties van vóór 1.5.0 houden hun link, zie maybe_setup().
+			'footer_injectie' => 0,
+			'account_dagen'   => 30,
+			'wis_op_verzoek'  => 0,
 			'footer_label'    => $dict['footer_label_default'],
 			'intro_tekst'     => $dict['intro_default'],
 		);
@@ -477,7 +528,7 @@ class D072_Herroeping {
 		$step = isset( $_POST['d072_step'] ) ? sanitize_text_field( wp_unslash( $_POST['d072_step'] ) ) : '';
 
 		// Antwoorden op een verzending en de bevestigingspagina horen niet in een paginacache.
-		if ( '' !== $step || isset( $_GET[ self::DONEVAR ] ) ) {
+		if ( '' !== $step || isset( $_GET[ self::DONEVAR ] ) || isset( $_GET['d072_order'] ) ) {
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 				define( 'DONOTCACHEPAGE', true );
 			}
@@ -591,7 +642,7 @@ class D072_Herroeping {
 		$step = isset( $_POST['d072_step'] ) ? sanitize_text_field( wp_unslash( $_POST['d072_step'] ) ) : '';
 
 		if ( '' === $step ) {
-			return $this->view_form( array(), array(), $action );
+			return $this->view_form( array(), $this->prefill_from_order(), $action );
 		}
 
 		// Afgewezen door handle_submit(): formulier opnieuw, met de reden.
@@ -638,13 +689,15 @@ class D072_Herroeping {
 			'bestelnr'    => $this->clip( isset( $_POST['bestelnr'] ) ? sanitize_text_field( wp_unslash( $_POST['bestelnr'] ) ) : '', 'bestelnr' ),
 			'besteldatum' => $this->clip( isset( $_POST['besteldatum'] ) ? sanitize_text_field( wp_unslash( $_POST['besteldatum'] ) ) : '', 'besteldatum' ),
 			'reden'       => $this->clip( $reden, 'reden' ),
+			// Alleen gezet als de ingelogde klant vanuit Mijn account komt en de bestelling van hem is.
+			'order_id'    => $this->owned_order( isset( $_POST['d072_order'] ) ? absint( wp_unslash( $_POST['d072_order'] ) ) : 0 ) ? absint( wp_unslash( $_POST['d072_order'] ) ) : 0,
 		);
 	}
 
 	private function validate( $in ) {
 		$in     = wp_parse_args(
 			$in,
-			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '' )
+			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '', 'order_id' => 0 )
 		);
 		$errors = array();
 		if ( '' === $in['naam'] ) {
@@ -827,10 +880,17 @@ class D072_Herroeping {
 	 * alleen als het factuur-e-mailadres gelijk is aan het opgegeven adres.
 	 */
 	private function find_order( $in ) {
-		if ( ! function_exists( 'wc_get_order' ) || '' === $in['bestelnr'] ) {
+		if ( ! function_exists( 'wc_get_order' ) ) {
 			return null;
 		}
-		if ( ! preg_match_all( '/\d+/', $in['bestelnr'], $m ) ) {
+		// Vanuit Mijn account: de bestelling staat vast, het eigendom is bij het invullen gecontroleerd.
+		if ( ! empty( $in['order_id'] ) ) {
+			$order = wc_get_order( (int) $in['order_id'] );
+			if ( $order instanceof WC_Order ) {
+				return $order;
+			}
+		}
+		if ( '' === $in['bestelnr'] || ! preg_match_all( '/\d+/', $in['bestelnr'], $m ) ) {
 			return null;
 		}
 		foreach ( array_slice( array_unique( $m[0] ), 0, 5 ) as $num ) {
@@ -841,6 +901,156 @@ class D072_Herroeping {
 			}
 		}
 		return null;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * WooCommerce: knop in Mijn account
+	 * ------------------------------------------------------------------- */
+
+	/** De bestelling, als de ingelogde bezoeker de klant van die bestelling is. Anders null. */
+	private function owned_order( $order_id ) {
+		if ( $order_id <= 0 || ! is_user_logged_in() || ! function_exists( 'wc_get_order' ) ) {
+			return null;
+		}
+		$order = wc_get_order( $order_id );
+		return ( $order instanceof WC_Order && (int) $order->get_customer_id() === get_current_user_id() ) ? $order : null;
+	}
+
+	/**
+	 * Toont de knop zolang de bestelling loopt, en daarna tot het ingestelde aantal
+	 * dagen na afronden. De knop is een gemak voor de ingelogde klant; het formulier
+	 * zelf blijft voor iedereen bereikbaar, ook daarna.
+	 */
+	private function order_can_withdraw( $order ) {
+		$days = (int) $this->opt( 'account_dagen' );
+		$can  = false;
+		if ( $days > 0 && $order instanceof WC_Order && $order->has_status( array( 'processing', 'on-hold', 'completed' ) ) ) {
+			$done = $order->get_date_completed();
+			// Nog niet afgerond: de bedenktijd is nog niet begonnen.
+			$can = ! $done || time() <= $done->getTimestamp() + $days * DAY_IN_SECONDS;
+		}
+		return (bool) apply_filters( 'd072_herr_order_can_withdraw', $can, $order );
+	}
+
+	public function account_order_action( $actions, $order ) {
+		if ( $this->order_can_withdraw( $order ) ) {
+			$actions['d072_herroepen'] = array(
+				'url'  => add_query_arg( 'd072_order', $order->get_id(), $this->form_target_url() ),
+				'name' => $this->t( 'account_btn' ),
+			);
+		}
+		return $actions;
+	}
+
+	/** Vult het formulier voor als de ingelogde klant vanuit Mijn account komt. */
+	private function prefill_from_order() {
+		$order = $this->owned_order( isset( $_GET['d072_order'] ) ? absint( wp_unslash( $_GET['d072_order'] ) ) : 0 );
+		if ( ! $order ) {
+			return array();
+		}
+		$created = $order->get_date_created();
+		return array(
+			'naam'        => $this->clip( trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() ), 'naam' ),
+			'email'       => $order->get_billing_email(),
+			'bestelnr'    => '#' . $order->get_order_number(),
+			'besteldatum' => $created ? $created->date_i18n( 'd-m-Y' ) : '',
+			'reden'       => '',
+			'order_id'    => $order->get_id(),
+		);
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Privacytools van WordPress (Gereedschap > Persoonlijke gegevens)
+	 * ------------------------------------------------------------------- */
+
+	public function register_exporter( $exporters ) {
+		$exporters['d072-herroeping'] = array(
+			'exporter_friendly_name' => $this->t( 'cpt_name' ),
+			'callback'               => array( $this, 'privacy_export' ),
+		);
+		return $exporters;
+	}
+
+	public function register_eraser( $erasers ) {
+		$erasers['d072-herroeping'] = array(
+			'eraser_friendly_name' => $this->t( 'cpt_name' ),
+			'callback'             => array( $this, 'privacy_erase' ),
+		);
+		return $erasers;
+	}
+
+	/** Herroepingen op een e-mailadres, vijftig per keer. */
+	private function privacy_posts( $email, $page ) {
+		return get_posts(
+			array(
+				'post_type'      => self::CPT,
+				'post_status'    => 'private',
+				'posts_per_page' => 50,
+				'paged'          => max( 1, (int) $page ),
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'meta_key'       => '_d072_email', // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'     => $email, // phpcs:ignore WordPress.DB.SlowDBQuery
+			)
+		);
+	}
+
+	public function privacy_export( $email, $page = 1 ) {
+		$posts = $this->privacy_posts( $email, $page );
+		$items = array();
+		foreach ( $posts as $post ) {
+			$items[] = array(
+				'group_id'    => 'd072-herroepingen',
+				'group_label' => $this->t( 'cpt_name' ),
+				'item_id'     => 'herroeping-' . $post->ID,
+				'data'        => array(
+					array(
+						'name'  => $this->t( 'th_tijdstip' ),
+						'value' => get_post_meta( $post->ID, '_d072_tijdstip', true ),
+					),
+					array(
+						'name'  => $this->t( 'col_statement' ),
+						'value' => nl2br( esc_html( trim( $post->post_content ) ) ),
+					),
+				),
+			);
+		}
+		return array(
+			'data' => $items,
+			'done' => count( $posts ) < 50,
+		);
+	}
+
+	/**
+	 * Wist herroepingen alleen als de winkel dat in de instellingen heeft aangezet.
+	 * Standaard blijven ze bewaard: het is de vastlegging van een wettelijke verklaring.
+	 */
+	public function privacy_erase( $email, $page = 1 ) {
+		$erase = (bool) $this->opt( 'wis_op_verzoek' );
+		// Bij wissen schuift de lijst op, dus steeds de eerste pagina.
+		$posts  = $this->privacy_posts( $email, $erase ? 1 : $page );
+		$result = array(
+			'items_removed'  => false,
+			'items_retained' => false,
+			'messages'       => array(),
+			'done'           => count( $posts ) < 50,
+		);
+		foreach ( $posts as $post ) {
+			if ( $erase && wp_delete_post( $post->ID, true ) ) {
+				$result['items_removed'] = true;
+			} else {
+				$result['items_retained'] = true;
+				$result['messages'][]     = $this->t( 'privacy_retained', $post->post_title );
+			}
+		}
+		return $result;
+	}
+
+	/** Tekstvoorstel voor het privacybeleid (Instellingen > Privacy > Beleidsgids). */
+	public function privacy_policy_content() {
+		if ( function_exists( 'wp_add_privacy_policy_content' ) ) {
+			wp_add_privacy_policy_content( $this->t( 'cpt_name' ), '<p>' . esc_html( $this->t( 'privacy_policy' ) ) . '</p>' );
+		}
 	}
 
 	/* ---------------------------------------------------------------------
@@ -932,7 +1142,7 @@ class D072_Herroeping {
 		$action = $action ? $action : $this->form_url();
 		$in     = wp_parse_args(
 			$in,
-			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '' )
+			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '', 'order_id' => 0 )
 		);
 
 		$html  = '<h1>' . esc_html( $this->t( 'form_h1' ) ) . '</h1>';
@@ -949,6 +1159,9 @@ class D072_Herroeping {
 		$html .= '<form method="post" action="' . esc_url( $action ) . '">';
 		$html .= wp_nonce_field( self::NONCE, self::NONCE, true, false );
 		$html .= '<input type="hidden" name="d072_step" value="bevestig">';
+		if ( ! empty( $in['order_id'] ) ) {
+			$html .= '<input type="hidden" name="d072_order" value="' . (int) $in['order_id'] . '">';
+		}
 		$html .= '<label class="d072-hp" aria-hidden="true">' . esc_html( $this->t( 'honeypot' ) ) . '<input type="text" name="website" tabindex="-1" autocomplete="off"></label>';
 		$html .= $this->field( 'naam', $this->t( 'label_naam' ), $in['naam'] );
 		$html .= $this->field( 'email', $this->t( 'label_email' ), $in['email'], 'email', true, $this->t( 'hint_email' ) );
@@ -993,6 +1206,9 @@ class D072_Herroeping {
 		$html .= '<input type="hidden" name="d072_token" value="' . esc_attr( $this->issue_token( $in ) ) . '">';
 		foreach ( array( 'naam', 'email', 'bestelnr', 'besteldatum', 'reden' ) as $k ) {
 			$html .= '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $in[ $k ] ) . '">';
+		}
+		if ( ! empty( $in['order_id'] ) ) {
+			$html .= '<input type="hidden" name="d072_order" value="' . (int) $in['order_id'] . '">';
 		}
 		$html .= '<input type="hidden" name="website" value="">';
 		$html .= '<a href="' . esc_url( $action ) . '" class="d072-btn-ghost">' . esc_html( $this->t( 'btn_back' ) ) . '</a>';
@@ -1104,6 +1320,304 @@ class D072_Herroeping {
 	}
 
 	/* ---------------------------------------------------------------------
+	 * Eerste installatie
+	 *
+	 * Een nieuwe installatie krijgt een conceptpagina met het formulier erop en
+	 * een melding in het beheer tot die pagina is gepubliceerd en er een link
+	 * naartoe staat. De automatische footer-link staat dan uit.
+	 *
+	 * Een installatie van vóór 1.5.0 blijft zoals ze was: de footer-link die daar
+	 * op de oude standaard (aan) leunde, wordt vastgelegd als aan, en er komt
+	 * geen pagina en geen melding. Hetzelfde geldt voor de mu-vorm, die door de
+	 * beheerder van de site wordt ingericht.
+	 * ------------------------------------------------------------------- */
+
+	private function is_mu() {
+		return defined( 'WPMU_PLUGIN_DIR' ) && 0 === strpos( wp_normalize_path( D072_HERR_DIR ), wp_normalize_path( WPMU_PLUGIN_DIR ) );
+	}
+
+	private function setup_state() {
+		$state = get_option( self::SETUP );
+		return is_array( $state ) ? $state : array();
+	}
+
+	public function maybe_setup() {
+		$state = get_option( self::SETUP );
+
+		if ( false === $state ) {
+			$saved    = get_option( self::OPTION );
+			$had_data = is_array( $saved ) || false !== get_option( 'd072_herr_flushed' ) || get_posts(
+				array(
+					'post_type'      => self::CPT,
+					'post_status'    => 'private',
+					'posts_per_page' => 1,
+					'fields'         => 'ids',
+				)
+			);
+
+			if ( $had_data ) {
+				// De oude standaard was: footer-link aan. Leg die vast waar hij niet expliciet is opgeslagen.
+				$saved = is_array( $saved ) ? $saved : array();
+				if ( ! isset( $saved['footer_injectie'] ) ) {
+					$saved['footer_injectie'] = 1;
+					update_option( self::OPTION, $saved );
+				}
+			}
+
+			$state = array(
+				'soort' => $had_data ? 'bestaand' : ( $this->is_mu() ? 'beheerd' : 'nieuw' ),
+				'link'  => ( $had_data || $this->is_mu() ) ? 'zelf' : '',
+			);
+			// add_option: bij twee gelijktijdige verzoeken wint er één.
+			if ( ! add_option( self::SETUP, $state ) ) {
+				return;
+			}
+		}
+
+		// De pagina maken we pas aan als een beheerder in het beheer komt, zodat hij een auteur heeft.
+		if ( is_array( $state ) && isset( $state['soort'] ) && 'nieuw' === $state['soort'] && empty( $state['pagina'] )
+			&& is_admin() && ! wp_doing_ajax() && current_user_can( 'manage_options' ) ) {
+			$state['pagina'] = 'klaar';
+			update_option( self::SETUP, $state ); // eerst markeren: nooit twee pagina's.
+
+			if ( (int) $this->opt( 'pagina_id' ) <= 0 ) {
+				$pid = wp_insert_post(
+					array(
+						'post_type'      => 'page',
+						'post_status'    => 'draft',
+						'post_title'     => $this->t( 'page_default_title' ),
+						'post_name'      => $this->t( 'page_default_slug' ),
+						'post_content'   => '<!-- wp:d072/herroepingsformulier /-->',
+						'comment_status' => 'closed',
+						'ping_status'    => 'closed',
+					)
+				);
+				if ( $pid && ! is_wp_error( $pid ) ) {
+					$this->save_option( 'pagina_id', (int) $pid );
+				}
+			}
+		}
+	}
+
+	/** Slaat één instelling op en laat de rest zoals die is opgeslagen. */
+	private function save_option( $key, $value ) {
+		$saved         = get_option( self::OPTION );
+		$saved         = is_array( $saved ) ? $saved : array();
+		$saved[ $key ] = $value;
+		// De sanitize-callback vult ontbrekende sleutels; geef daarom wat nu geldt mee.
+		update_option( self::OPTION, wp_parse_args( $saved, $this->options() ) );
+	}
+
+	/** Staat er, voor zover de plugin dat kan zien, een link naar het formulier? */
+	private function link_placed() {
+		$state = $this->setup_state();
+		if ( ( isset( $state['link'] ) && 'zelf' === $state['link'] ) || $this->opt( 'footer_injectie' ) ) {
+			return true;
+		}
+		$pid = (int) $this->opt( 'pagina_id' );
+		if ( $pid <= 0 ) {
+			return false;
+		}
+		foreach ( wp_get_nav_menus() as $menu ) {
+			foreach ( (array) wp_get_nav_menu_items( $menu->term_id ) as $item ) {
+				if ( 'page' === $item->object && (int) $item->object_id === $pid ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Welke stappen staan nog open? Alleen bij een nieuwe installatie. */
+	private function setup_steps() {
+		$state = $this->setup_state();
+		if ( ! isset( $state['soort'] ) || 'nieuw' !== $state['soort'] ) {
+			return array( 'pagina' => false, 'link' => false );
+		}
+		$pid    = (int) $this->opt( 'pagina_id' );
+		$status = $pid > 0 ? get_post_status( $pid ) : false;
+		return array(
+			'pagina' => $status && ! in_array( $status, array( 'publish', 'trash' ), true ),
+			'link'   => ! $this->link_placed(),
+		);
+	}
+
+	private function setup_url( $stap ) {
+		return wp_nonce_url( admin_url( 'admin-post.php?action=d072_herr_setup&stap=' . $stap ), 'd072_herr_setup' );
+	}
+
+	public function setup_notice() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || ! in_array( $screen->id, array( 'dashboard', 'plugins', 'settings_page_d072-herroeping' ), true ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$steps = $this->setup_steps();
+		if ( ! $steps['pagina'] && ! $steps['link'] ) {
+			return;
+		}
+		$pid = (int) $this->opt( 'pagina_id' );
+		?>
+		<div class="notice notice-warning">
+			<p><strong>Herroepingsfunctie: nog niet zichtbaar voor je klanten</strong></p>
+			<?php if ( $steps['pagina'] ) : ?>
+				<p>Stap 1 van 2. De pagina <strong><?php echo esc_html( get_the_title( $pid ) ); ?></strong> staat klaar als concept, met het herroepingsformulier erop.</p>
+				<p>
+					<a class="button button-primary" href="<?php echo esc_url( $this->setup_url( 'publiceer' ) ); ?>">Pagina publiceren</a>
+					<a class="button" href="<?php echo esc_url( (string) get_edit_post_link( $pid ) ); ?>">Eerst bekijken</a>
+				</p>
+			<?php else : ?>
+				<p>Stap 2 van 2. Zet een link naar het herroepingsformulier op een plek die op elke pagina zichtbaar is, bijvoorbeeld het menu in je footer. De knop moet de hele bedenktijd makkelijk te vinden zijn.</p>
+				<?php $menus = $pid > 0 ? wp_get_nav_menus() : array(); ?>
+				<?php if ( $menus ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0 0 8px;">
+						<input type="hidden" name="action" value="d072_herr_setup">
+						<input type="hidden" name="stap" value="menu">
+						<?php wp_nonce_field( 'd072_herr_setup' ); ?>
+						<label for="d072_menu" class="screen-reader-text">Menu</label>
+						<select name="menu" id="d072_menu">
+							<?php foreach ( $menus as $menu ) : ?>
+								<option value="<?php echo esc_attr( $menu->term_id ); ?>"><?php echo esc_html( $menu->name ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="submit" class="button button-primary">Zet de link in dit menu</button>
+					</form>
+				<?php else : ?>
+					<p>Werk je met de site-editor, voeg dan het blok <em>Herroepingsknop</em> toe aan je footer.</p>
+				<?php endif; ?>
+				<p>
+					<a class="button" href="<?php echo esc_url( $this->setup_url( 'zelf' ) ); ?>">Ik heb de link zelf geplaatst</a>
+					<a class="button" href="<?php echo esc_url( $this->setup_url( 'footer' ) ); ?>">Zet een eenvoudige link onder de footer</a>
+				</p>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	/** Verwerkt de knoppen uit de melding. */
+	public function setup_action() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html( 'Je hebt geen rechten voor deze actie.' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'd072_herr_setup' );
+
+		$stap = isset( $_REQUEST['stap'] ) ? sanitize_key( wp_unslash( $_REQUEST['stap'] ) ) : '';
+		$pid  = (int) $this->opt( 'pagina_id' );
+
+		if ( 'publiceer' === $stap && $pid > 0 && current_user_can( 'publish_post', $pid ) ) {
+			wp_publish_post( $pid );
+		} elseif ( 'menu' === $stap && $pid > 0 ) {
+			$menu = isset( $_POST['menu'] ) ? absint( wp_unslash( $_POST['menu'] ) ) : 0;
+			if ( $menu && is_nav_menu( $menu ) && current_user_can( 'edit_theme_options' ) ) {
+				wp_update_nav_menu_item(
+					$menu,
+					0,
+					array(
+						'menu-item-object-id' => $pid,
+						'menu-item-object'    => 'page',
+						'menu-item-type'      => 'post_type',
+						'menu-item-status'    => 'publish',
+					)
+				);
+			}
+		} elseif ( 'footer' === $stap ) {
+			$this->save_option( 'footer_injectie', 1 );
+		} elseif ( 'zelf' === $stap ) {
+			$state         = $this->setup_state();
+			$state['link'] = 'zelf';
+			update_option( self::SETUP, $state );
+		}
+
+		$back = wp_get_referer();
+		wp_safe_redirect( $back ? $back : admin_url( 'options-general.php?page=d072-herroeping' ) );
+		exit;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Blokken voor de blokeditor
+	 *
+	 * Twee blokken, met dezelfde uitvoer als de shortcodes: het formulier en de
+	 * knop. De uitvoer komt van de server, dus een wijziging in de instellingen
+	 * (accentkleur, tekst, pagina) werkt door zonder de pagina opnieuw op te slaan.
+	 * ------------------------------------------------------------------- */
+
+	public function register_blocks() {
+		if ( ! function_exists( 'register_block_type' ) ) {
+			return;
+		}
+
+		// D072_HERR_DIR is de map waar assets/ in staat, zowel bij de gewone plugin als bij de mu-vorm.
+		wp_register_script(
+			'd072-herr-blocks',
+			plugins_url( 'assets/blocks.js', D072_HERR_DIR . '/herroeping.php' ),
+			array( 'wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components' ),
+			D072_HERR_VERSION,
+			true
+		);
+
+		$accent = $this->accent();
+		wp_add_inline_script(
+			'd072-herr-blocks',
+			'window.d072HerrBlocks = ' . wp_json_encode(
+				array(
+					'formTitle'         => $this->t( 'block_form_title' ),
+					'formDescription'   => $this->t( 'block_form_desc' ),
+					'formHint'          => $this->t( 'block_form_hint' ),
+					'buttonTitle'       => $this->t( 'block_btn_title' ),
+					'buttonDescription' => $this->t( 'block_btn_desc' ),
+					'labelLabel'        => $this->t( 'block_label' ),
+					'labelHelp'         => $this->t( 'block_label_help' ),
+					'styleLabel'        => $this->t( 'block_style' ),
+					'styleButton'       => $this->t( 'block_style_button' ),
+					'styleLink'         => $this->t( 'block_style_link' ),
+					'defaultLabel'      => $this->opt( 'footer_label' ),
+					'accent'            => $accent,
+					'ink'               => $this->ink_on( $accent ),
+				)
+			) . ';',
+			'before'
+		);
+
+		register_block_type(
+			'd072/herroepingsformulier',
+			array(
+				'api_version'     => 3,
+				'editor_script'   => 'd072-herr-blocks',
+				'render_callback' => array( $this, 'block_formulier' ),
+			)
+		);
+		register_block_type(
+			'd072/herroepingsknop',
+			array(
+				'api_version'     => 3,
+				'editor_script'   => 'd072-herr-blocks',
+				'attributes'      => array(
+					'label' => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'stijl' => array(
+						'type'    => 'string',
+						'default' => 'knop',
+					),
+				),
+				'render_callback' => array( $this, 'block_knop' ),
+			)
+		);
+	}
+
+	public function block_formulier() {
+		return $this->shortcode_formulier( array() );
+	}
+
+	public function block_knop( $attributes ) {
+		$atts = array( 'stijl' => ( isset( $attributes['stijl'] ) && 'link' === $attributes['stijl'] ) ? 'link' : 'knop' );
+		if ( isset( $attributes['label'] ) && '' !== trim( $attributes['label'] ) ) {
+			$atts['label'] = sanitize_text_field( $attributes['label'] );
+		}
+		return '<div class="wp-block-d072-herroepingsknop">' . $this->shortcode_button( $atts ) . '</div>';
+	}
+
+	/* ---------------------------------------------------------------------
 	 * Instellingenpagina (admin-facing, Nederlands)
 	 * ------------------------------------------------------------------- */
 
@@ -1137,6 +1651,8 @@ class D072_Herroeping {
 			'logo_url'        => isset( $input['logo_url'] ) ? esc_url_raw( trim( $input['logo_url'] ) ) : $d['logo_url'],
 			'pagina_id'       => isset( $input['pagina_id'] ) ? (int) $input['pagina_id'] : 0,
 			'footer_injectie' => empty( $input['footer_injectie'] ) ? 0 : 1,
+			'account_dagen'   => isset( $input['account_dagen'] ) ? max( 0, min( 365, (int) $input['account_dagen'] ) ) : $d['account_dagen'],
+			'wis_op_verzoek'  => empty( $input['wis_op_verzoek'] ) ? 0 : 1,
 			'footer_label'    => isset( $input['footer_label'] ) ? sanitize_text_field( $input['footer_label'] ) : $d['footer_label'],
 			'intro_tekst'     => isset( $input['intro_tekst'] ) ? sanitize_textarea_field( $input['intro_tekst'] ) : $d['intro_tekst'],
 		);
@@ -1148,9 +1664,9 @@ class D072_Herroeping {
 		<div class="wrap">
 			<h1>Herroepingsfunctie</h1>
 			<p>Wettelijk verplichte digitale herroepingsfunctie (per 19-06-2026).</p>
-			<p><strong>Aanbevolen werkwijze:</strong> maak een pagina aan (bijv. "Herroepen"), zet daar de shortcode <code>[herroepingsformulier]</code> op, kies die pagina hieronder, en link er in het menu naartoe. Als je geen pagina kiest, werkt het formulier automatisch op de losse route
+			<p><strong>Aanbevolen werkwijze:</strong> maak een pagina aan (bijv. "Herroepen"), zet daar het blok <em>Herroepingsformulier</em> of de shortcode <code>[herroepingsformulier]</code> op, kies die pagina hieronder, en link er in het menu naartoe. Als je geen pagina kiest, werkt het formulier automatisch op de losse route
 				<a href="<?php echo esc_url( $this->form_url() ); ?>" target="_blank"><?php echo esc_html( $this->form_url() ); ?></a> als vangnet.
-				De knop kun je los plaatsen met <code>[herroepingsknop]</code>.</p>
+				De knop kun je los plaatsen met het blok <em>Herroepingsknop</em> of met <code>[herroepingsknop]</code>.</p>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'd072_herr_group' ); ?>
 				<table class="form-table" role="presentation">
@@ -1209,7 +1725,18 @@ class D072_Herroeping {
 					</tr>
 					<tr>
 						<th scope="row">Footer-knop</th>
-						<td><label><input name="<?php echo esc_attr( self::OPTION ); ?>[footer_injectie]" type="checkbox" value="1" <?php checked( $o['footer_injectie'], 1 ); ?>> Toon automatisch een herroep-link in de footer (vangnet als je geen menu-item plaatst).</label></td>
+						<td><label><input name="<?php echo esc_attr( self::OPTION ); ?>[footer_injectie]" type="checkbox" value="1" <?php checked( $o['footer_injectie'], 1 ); ?>> Toon een eenvoudige herroep-link onder de footer.</label>
+						<p class="description">Vangnet voor als je de link niet zelf in een menu of in de footer van je thema zet. Staat bij een nieuwe installatie uit.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="account_dagen">Knop in Mijn account</label></th>
+						<td><input name="<?php echo esc_attr( self::OPTION ); ?>[account_dagen]" id="account_dagen" type="number" min="0" max="365" class="small-text" value="<?php echo esc_attr( (int) $o['account_dagen'] ); ?>"> dagen
+						<p class="description">Alleen met WooCommerce. Toont bij elke lopende bestelling in Mijn account de knop Herroepen, en bij een afgeronde bestelling tot dit aantal dagen na het afronden. De klant komt op het formulier met zijn gegevens al ingevuld. 0 zet de knop uit.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Verwijderverzoeken</th>
+						<td><label><input name="<?php echo esc_attr( self::OPTION ); ?>[wis_op_verzoek]" type="checkbox" value="1" <?php checked( $o['wis_op_verzoek'], 1 ); ?>> Wis de herroepingen van een klant bij een verwijderverzoek (Gereedschap, Persoonlijke gegevens wissen).</label>
+						<p class="description">Staat dit uit, dan blijven herroepingen bij zo'n verzoek bewaard als vastlegging van de verklaring. Exporteren van de gegevens van een klant werkt altijd.</p></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="footer_label">Knop-/link-tekst</label></th>

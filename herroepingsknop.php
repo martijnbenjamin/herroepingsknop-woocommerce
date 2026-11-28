@@ -3,7 +3,7 @@
  * Plugin Name:       Herroepingsknop voor WooCommerce
  * Plugin URI:        https://github.com/martijnbenjamin/herroepingsknop-woocommerce
  * Description:       Wettelijk verplichte digitale herroepingsfunctie (EU 2023/2673, NL per 19-06-2026): knop, formulier, aparte bevestiging en een ontvangstbevestiging per e-mail met vastgelegd tijdstip. Werkt met en zonder WooCommerce. Gratis, gemaakt door 072DESIGN.
- * Version:           1.4.0
+ * Version:           1.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            072DESIGN
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'D072_HERR_VERSION', '1.4.0' );
+define( 'D072_HERR_VERSION', '1.5.0' );
 define( 'D072_HERR_DIR', __DIR__ );
 
 require_once __DIR__ . '/includes/class-herroeping.php';
