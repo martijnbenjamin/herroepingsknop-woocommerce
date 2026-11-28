@@ -4,7 +4,7 @@ Tags: herroepingsrecht, herroepingsknop, woocommerce, webshop, consumentenrecht
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,13 @@ De plugin is gratis en wordt as-is aangeboden. Wil je het zonder gedoe geregeld 
 2. De instellingen in je WordPress-beheer.
 
 == Changelog ==
+
+= 1.4.0 =
+* Een herroeping wordt één keer verwerkt. Verversen van de bevestigingspagina of een dubbele klik geeft geen tweede herroeping en geen tweede mail meer.
+* Lukt het versturen van de bevestigingsmail niet, dan staat dat op de bevestigingspagina, in de melding aan de webshop en bij de herroeping in het beheer.
+* Het beheer toont per herroeping de volledige verklaring en of de bevestigingsmail is verstuurd. Een herroeping is in het beheer niet meer te bewerken.
+* Grens aan de lengte van de velden en aan het aantal herroepingen per uur per verbinding en per e-mailadres. Verwerken kan alleen nog via het bevestigscherm.
+* WooCommerce: de bestelling wordt ook gevonden als er tekst om het nummer staat, krijgt een notitie en is te openen vanuit de melding. De link naar het dashboard in de melding werkt nu.
 
 = 1.3.0 =
 * Taalvariaties: instelbare taal (Nederlands / Engels) voor het formulier, de bevestigings- en meldingsmail. Standaard afgeleid van de site-taal. Uit te breiden met extra talen.

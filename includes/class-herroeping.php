@@ -4,11 +4,15 @@
  *
  * Verantwoordelijk voor:
  *  - Routing van /herroeping/ (pretty + ?herroeping=1 fallback).
- *  - Twee-staps formulier: invullen -> bevestigen -> verwerken.
+ *  - Twee-staps formulier: invullen -> bevestigen -> verwerken. De verwerking
+ *    gebeurt één keer in handle_submit(), vóór het renderen, en eindigt met
+ *    een redirect. Verversen of dubbel renderen verwerkt dus niets opnieuw.
  *  - Vastleggen van de herroeping incl. tijdstip (CPT herroeping_log).
  *  - Ontvangstbevestiging naar consument (duurzame gegevensdrager) + melding naar eigenaar.
  *  - Footer-auto-injectie + shortcode [herroepingsknop].
  *  - Instellingenpagina onder Instellingen -> Herroepingsfunctie.
+ *  - Beheerlijst met de volledige verklaring en de uitkomst van de bevestigingsmail.
+ *  - Rem op het aantal verzendingen per verbinding en per e-mailadres.
  *  - Taalvariaties (nl/en) via een ingebouwde strings-dictionary; per site instelbaar,
  *    default afgeleid van de WP-locale. Alle klantgerichte teksten lopen via t().
  */
@@ -23,8 +27,24 @@ class D072_Herroeping {
 	const CPT      = 'herroeping_log';
 	const QUERYVAR = 'herroeping';
 	const NONCE    = 'd072_herr_nonce';
+	const DONEVAR  = 'd072_klaar';
+
+	/** Maximale lengte per invoerveld. */
+	const MAXLEN = array(
+		'naam'        => 100,
+		'email'       => 254,
+		'bestelnr'    => 100,
+		'besteldatum' => 40,
+		'reden'       => 1000,
+	);
 
 	private static $instance = null;
+
+	/** Foutmelding uit handle_submit(), te tonen bij het renderen van het formulier. */
+	private $submit_error = null;
+
+	/** Token van het bevestigscherm; één per request, ook als de shortcode vaker rendert. */
+	private $token = null;
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -37,6 +57,7 @@ class D072_Herroeping {
 		add_action( 'init', array( $this, 'register_cpt' ) );
 		add_action( 'init', array( $this, 'register_rewrite' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
+		add_action( 'template_redirect', array( $this, 'handle_submit' ), 5 );
 		add_action( 'template_redirect', array( $this, 'maybe_render' ) );
 
 		add_action( 'wp_footer', array( $this, 'footer_button' ) );
@@ -47,6 +68,8 @@ class D072_Herroeping {
 		if ( is_admin() ) {
 			add_action( 'admin_menu', array( $this, 'settings_page' ) );
 			add_action( 'admin_init', array( $this, 'register_settings' ) );
+			add_filter( 'manage_' . self::CPT . '_posts_columns', array( $this, 'admin_columns' ) );
+			add_action( 'manage_' . self::CPT . '_posts_custom_column', array( $this, 'admin_column' ), 10, 2 );
 		}
 	}
 
@@ -138,6 +161,19 @@ class D072_Herroeping {
 				'rec_besteldatum'      => 'Besteldatum (opgegeven)',
 				'rec_reden'            => 'Reden',
 				'rec_tijdstip'         => 'Tijdstip verklaring',
+				'rec_order'            => 'Gekoppelde bestelling',
+				'err_expired'          => 'Je bevestiging is verlopen. Controleer je gegevens en bevestig opnieuw.',
+				'err_rate'             => 'Er zijn kort na elkaar te veel herroepingen ingediend vanaf deze verbinding of met dit e-mailadres. Probeer het over een uur opnieuw of neem rechtstreeks contact op met %s.',
+				'done_msg_nomail'      => 'We hebben je herroeping geregistreerd op %1$s. De bevestiging per e-mail naar %2$s kon niet worden verstuurd. Bewaar deze pagina als bewijs, bijvoorbeeld als schermafbeelding of afdruk, en neem contact op met %3$s.',
+				'done_expired'         => 'Deze bevestigingspagina is verlopen. Heb je je herroeping bevestigd, dan staat de ontvangstbevestiging in je e-mail.',
+				'mail_o_nomail'        => 'Let op: de bevestigingsmail aan de klant kon niet worden verstuurd. Stuur de klant zelf een bevestiging met de gegevens hieronder.',
+				'mail_o_order'         => 'Open de bestelling',
+				'order_note'           => 'Herroeping ontvangen via het herroepingsformulier op %s.',
+				'col_statement'        => 'Verklaring',
+				'col_mail'             => 'Bevestigingsmail',
+				'mail_sent'            => 'Verstuurd',
+				'mail_failed'          => 'Niet verstuurd',
+				'mail_unknown'         => 'Onbekend',
 			),
 			'en' => array(
 				'footer_label_default' => 'Withdraw your order',
@@ -196,6 +232,19 @@ class D072_Herroeping {
 				'rec_besteldatum'      => 'Order date (as given)',
 				'rec_reden'            => 'Reason',
 				'rec_tijdstip'         => 'Time of declaration',
+				'rec_order'            => 'Linked order',
+				'err_expired'          => 'Your confirmation has expired. Please check your details and confirm again.',
+				'err_rate'             => 'Too many withdrawals were submitted in a short time from this connection or with this email address. Please try again in an hour or contact %s directly.',
+				'done_msg_nomail'      => 'We registered your withdrawal on %1$s. The confirmation email to %2$s could not be sent. Please keep this page as proof, for example as a screenshot or printout, and contact %3$s.',
+				'done_expired'         => 'This confirmation page has expired. If you confirmed your withdrawal, the acknowledgement of receipt is in your email.',
+				'mail_o_nomail'        => 'Please note: the confirmation email to the customer could not be sent. Send the customer a confirmation yourself, using the details below.',
+				'mail_o_order'         => 'Open the order',
+				'order_note'           => 'Withdrawal received through the withdrawal form on %s.',
+				'col_statement'        => 'Declaration',
+				'col_mail'             => 'Confirmation email',
+				'mail_sent'            => 'Sent',
+				'mail_failed'          => 'Not sent',
+				'mail_unknown'         => 'Unknown',
 			),
 		);
 		return isset( $all[ $lang ] ) ? $all[ $lang ] : $all['nl'];
@@ -329,7 +378,14 @@ class D072_Herroeping {
 				'menu_icon'       => 'dashicons-undo',
 				'menu_position'   => 56,
 				'capability_type' => 'post',
-				'capabilities'    => array( 'create_posts' => 'do_not_allow' ),
+				// Een herroeping is een vastgelegde verklaring: in het beheer te lezen
+				// en te verwijderen, niet aan te maken of te bewerken.
+				'capabilities'    => array(
+					'create_posts'         => 'do_not_allow',
+					'edit_others_posts'    => 'do_not_allow',
+					'edit_private_posts'   => 'do_not_allow',
+					'edit_published_posts' => 'do_not_allow',
+				),
 				'map_meta_cap'    => true,
 				'supports'        => array( 'title' ),
 				'has_archive'     => false,
@@ -337,6 +393,41 @@ class D072_Herroeping {
 				'show_in_rest'    => false,
 			)
 		);
+	}
+
+	/**
+	 * Beheerlijst: de volledige verklaring en de uitkomst van de bevestigingsmail
+	 * als kolommen. Een herroeping is niet te openen of te bewerken, dus alles wat
+	 * de winkel moet kunnen zien staat hier.
+	 */
+	public function admin_columns( $columns ) {
+		$out = array();
+		foreach ( $columns as $key => $label ) {
+			$out[ $key ] = $label;
+			if ( 'title' === $key ) {
+				$out['d072_verklaring'] = $this->t( 'col_statement' );
+				$out['d072_mail']       = $this->t( 'col_mail' );
+			}
+		}
+		return $out;
+	}
+
+	public function admin_column( $column, $post_id ) {
+		if ( 'd072_verklaring' === $column ) {
+			$post = get_post( $post_id );
+			echo $post ? nl2br( esc_html( trim( $post->post_content ) ) ) : '';
+		}
+		if ( 'd072_mail' === $column ) {
+			$status = get_post_meta( $post_id, '_d072_mail_klant', true );
+			if ( 'ok' === $status ) {
+				echo esc_html( $this->t( 'mail_sent' ) );
+			} elseif ( 'mislukt' === $status ) {
+				echo '<strong style="color:#b32d2e;">' . esc_html( $this->t( 'mail_failed' ) ) . '</strong>';
+			} else {
+				// Herroepingen van vóór versie 1.4.0 hebben deze uitkomst niet.
+				echo esc_html( $this->t( 'mail_unknown' ) );
+			}
+		}
 	}
 
 	/* ---------------------------------------------------------------------
@@ -373,16 +464,139 @@ class D072_Herroeping {
 	}
 
 	/**
-	 * Kern van de twee-staps-flow. Bepaalt de stap op basis van de POST en
-	 * geeft de bijbehorende inner-HTML terug (formulier / bevestiging / klaar).
-	 * Gedeeld door de virtuele route en de [herroepingsformulier]-shortcode;
-	 * $action is de URL waar het formulier naartoe post (route of pagina).
+	 * Verwerkt de definitieve verzending (stap 'verwerk'), één keer per request en
+	 * vóór het renderen. Daarna volgt een redirect naar de bevestigingspagina, zodat
+	 * verversen niets opnieuw verstuurt en een shortcode die vaker rendert niets
+	 * dubbel verwerkt.
+	 *
+	 * De gegevens komen uit het bevestigscherm (transient op token), niet uit de
+	 * POST: wat de klant heeft gecontroleerd, is wat wordt vastgelegd. Zonder geldig
+	 * token van het bevestigscherm wordt er niets verwerkt.
+	 */
+	public function handle_submit() {
+		$step = isset( $_POST['d072_step'] ) ? sanitize_text_field( wp_unslash( $_POST['d072_step'] ) ) : '';
+
+		// Antwoorden op een verzending en de bevestigingspagina horen niet in een paginacache.
+		if ( '' !== $step || isset( $_GET[ self::DONEVAR ] ) ) {
+			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+				define( 'DONOTCACHEPAGE', true );
+			}
+			nocache_headers();
+		}
+
+		if ( 'verwerk' !== $step ) {
+			return;
+		}
+
+		if ( $this->is_bot() || ! $this->check_nonce() ) {
+			$this->submit_error = $this->t( 'generic_error' );
+			return;
+		}
+
+		$token = isset( $_POST['d072_token'] ) ? $this->clean_token( wp_unslash( $_POST['d072_token'] ) ) : '';
+		if ( '' === $token ) {
+			$this->submit_error = $this->t( 'err_expired' );
+			return;
+		}
+
+		// Al verwerkt (dubbele klik, terug-knop): alleen de bevestiging tonen.
+		if ( false !== get_transient( 'd072_d_' . $token ) ) {
+			$this->redirect_done( $token );
+		}
+
+		$in = get_transient( 'd072_p_' . $token );
+		if ( ! is_array( $in ) || $this->validate( $in ) ) {
+			$this->submit_error = $this->t( 'err_expired' );
+			return;
+		}
+
+		if ( $this->rate_limited( $in ) ) {
+			$this->submit_error = $this->t( 'err_rate', $this->opt( 'shopnaam' ) );
+			return;
+		}
+
+		// Het token is eenmalig. Lukt het weghalen niet, dan is een gelijktijdig
+		// verzoek er al mee bezig.
+		if ( ! delete_transient( 'd072_p_' . $token ) ) {
+			$this->redirect_done( $token );
+		}
+
+		$tijdstip = current_time( 'mysql' );
+		$order    = $this->find_order( $in );
+		$id       = $this->record( $in, $tijdstip, $order );
+		$mail_ok  = $this->mail_consument( $in, $tijdstip );
+		$owner_ok = $this->mail_eigenaar( $in, $tijdstip, $id, $order, $mail_ok );
+
+		if ( $id && ! is_wp_error( $id ) ) {
+			update_post_meta( $id, '_d072_mail_klant', $mail_ok ? 'ok' : 'mislukt' );
+			update_post_meta( $id, '_d072_mail_eigenaar', $owner_ok ? 'ok' : 'mislukt' );
+		}
+		if ( $order ) {
+			$order->add_order_note( $this->t( 'order_note', mysql2date( $this->t( 'date_long' ), $tijdstip ) ) );
+		}
+		$this->rate_count( $in );
+
+		set_transient(
+			'd072_d_' . $token,
+			array(
+				'in'       => $in,
+				'tijdstip' => $tijdstip,
+				'mail_ok'  => $mail_ok ? 1 : 0,
+			),
+			30 * MINUTE_IN_SECONDS
+		);
+
+		$this->redirect_done( $token );
+	}
+
+	/** Stuurt door naar de bevestigingspagina: dezelfde URL, met het token erbij. */
+	private function redirect_done( $token ) {
+		wp_safe_redirect( esc_url_raw( add_query_arg( self::DONEVAR, $token ) ), 303 );
+		exit;
+	}
+
+	private function clean_token( $value ) {
+		return is_string( $value ) ? substr( preg_replace( '/[^A-Za-z0-9]/', '', $value ), 0, 40 ) : '';
+	}
+
+	/**
+	 * Geeft het token van het bevestigscherm uit en legt de gecontroleerde invoer
+	 * een uur vast. Eén token per request, ook als de shortcode vaker rendert.
+	 */
+	private function issue_token( $in ) {
+		if ( null === $this->token ) {
+			$this->token = wp_generate_password( 24, false );
+			set_transient( 'd072_p_' . $this->token, $in, HOUR_IN_SECONDS );
+		}
+		return $this->token;
+	}
+
+	/**
+	 * Kern van de twee-staps-flow. Bepaalt wat er getoond wordt (formulier /
+	 * bevestiging / klaar) en geeft de inner-HTML terug. Verwerkt zelf niets:
+	 * dat doet handle_submit(). Gedeeld door de virtuele route en de
+	 * [herroepingsformulier]-shortcode; $action is de URL waar het formulier
+	 * naartoe post (route of pagina).
 	 */
 	private function flow_html( $action ) {
+		if ( isset( $_GET[ self::DONEVAR ] ) ) {
+			$token = $this->clean_token( wp_unslash( $_GET[ self::DONEVAR ] ) );
+			$done  = '' !== $token ? get_transient( 'd072_d_' . $token ) : false;
+			if ( is_array( $done ) && isset( $done['in'], $done['tijdstip'] ) ) {
+				return $this->view_done( $done['in'], $done['tijdstip'], ! empty( $done['mail_ok'] ) );
+			}
+			return $this->view_expired( $action );
+		}
+
 		$step = isset( $_POST['d072_step'] ) ? sanitize_text_field( wp_unslash( $_POST['d072_step'] ) ) : '';
 
 		if ( '' === $step ) {
 			return $this->view_form( array(), array(), $action );
+		}
+
+		// Afgewezen door handle_submit(): formulier opnieuw, met de reden.
+		if ( null !== $this->submit_error ) {
+			return $this->view_form( array( $this->submit_error ), $this->collect_input(), $action );
 		}
 
 		// Vervolgstappen vereisen een geldige nonce + lege honeypot.
@@ -396,15 +610,11 @@ class D072_Herroeping {
 			return $this->view_form( $errors, $in, $action );
 		}
 
-		if ( 'verwerk' === $step ) {
-			$tijdstip = current_time( 'mysql' );
-			$id       = $this->record( $in, $tijdstip );
-			$this->mail_consument( $in, $tijdstip );
-			$this->mail_eigenaar( $in, $tijdstip, $id );
-			return $this->view_done( $in, $tijdstip );
+		if ( 'bevestig' !== $step ) {
+			// 'verwerk' hoort hier niet te komen: handle_submit() handelt die af.
+			return $this->view_form( array( $this->t( 'generic_error' ) ), $in, $action );
 		}
 
-		// step === 'bevestig'
 		return $this->view_confirm( $in, $action );
 	}
 
@@ -412,17 +622,30 @@ class D072_Herroeping {
 	 * Stap 1 -> 2: invoer valideren, bevestigingsscherm tonen
 	 * ------------------------------------------------------------------- */
 
+	/** Kapt een waarde af op de maximale lengte van het veld. */
+	private function clip( $value, $field ) {
+		$max = self::MAXLEN[ $field ];
+		return function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max ) : substr( $value, 0, $max );
+	}
+
 	private function collect_input() {
+		$reden = isset( $_POST['reden'] ) ? sanitize_textarea_field( wp_unslash( $_POST['reden'] ) ) : '';
+		$reden = str_replace( array( "\r\n", "\r" ), "\n", $reden );
+
 		return array(
-			'naam'        => isset( $_POST['naam'] ) ? sanitize_text_field( wp_unslash( $_POST['naam'] ) ) : '',
-			'email'       => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
-			'bestelnr'    => isset( $_POST['bestelnr'] ) ? sanitize_text_field( wp_unslash( $_POST['bestelnr'] ) ) : '',
-			'besteldatum' => isset( $_POST['besteldatum'] ) ? sanitize_text_field( wp_unslash( $_POST['besteldatum'] ) ) : '',
-			'reden'       => isset( $_POST['reden'] ) ? sanitize_textarea_field( wp_unslash( $_POST['reden'] ) ) : '',
+			'naam'        => $this->clip( isset( $_POST['naam'] ) ? sanitize_text_field( wp_unslash( $_POST['naam'] ) ) : '', 'naam' ),
+			'email'       => $this->clip( isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '', 'email' ),
+			'bestelnr'    => $this->clip( isset( $_POST['bestelnr'] ) ? sanitize_text_field( wp_unslash( $_POST['bestelnr'] ) ) : '', 'bestelnr' ),
+			'besteldatum' => $this->clip( isset( $_POST['besteldatum'] ) ? sanitize_text_field( wp_unslash( $_POST['besteldatum'] ) ) : '', 'besteldatum' ),
+			'reden'       => $this->clip( $reden, 'reden' ),
 		);
 	}
 
 	private function validate( $in ) {
+		$in     = wp_parse_args(
+			$in,
+			array( 'naam' => '', 'email' => '', 'bestelnr' => '', 'besteldatum' => '', 'reden' => '' )
+		);
 		$errors = array();
 		if ( '' === $in['naam'] ) {
 			$errors[] = $this->t( 'err_naam' );
@@ -437,7 +660,7 @@ class D072_Herroeping {
 	}
 
 	private function check_nonce() {
-		return isset( $_POST[ self::NONCE ] ) && wp_verify_nonce( wp_unslash( $_POST[ self::NONCE ] ), self::NONCE );
+		return isset( $_POST[ self::NONCE ] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::NONCE ] ) ), self::NONCE );
 	}
 
 	private function is_bot() {
@@ -446,18 +669,56 @@ class D072_Herroeping {
 	}
 
 	/* ---------------------------------------------------------------------
+	 * Rem op het aantal verzendingen
+	 *
+	 * Het formulier stuurt mail naar een adres dat de bezoeker zelf opgeeft.
+	 * Zonder rem is dat een open mailroute. Telt per verbinding en per
+	 * e-mailadres, over een uur; aan te passen met de filters
+	 * d072_herr_max_per_ip en d072_herr_max_per_email (0 = geen grens).
+	 * ------------------------------------------------------------------- */
+
+	private function rate_keys( $in ) {
+		$keys = array();
+		$ip   = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( '' !== $ip ) {
+			$keys[ 'd072_rl_i_' . md5( wp_salt() . $ip ) ] = (int) apply_filters( 'd072_herr_max_per_ip', 10 );
+		}
+		$keys[ 'd072_rl_e_' . md5( wp_salt() . strtolower( $in['email'] ) ) ] = (int) apply_filters( 'd072_herr_max_per_email', 5 );
+		return $keys;
+	}
+
+	private function rate_limited( $in ) {
+		foreach ( $this->rate_keys( $in ) as $key => $max ) {
+			if ( $max > 0 && (int) get_transient( $key ) >= $max ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function rate_count( $in ) {
+		foreach ( $this->rate_keys( $in ) as $key => $max ) {
+			set_transient( $key, (int) get_transient( $key ) + 1, HOUR_IN_SECONDS );
+		}
+	}
+
+	/* ---------------------------------------------------------------------
 	 * Vastleggen (CPT met tijdstip)
 	 * ------------------------------------------------------------------- */
 
-	private function record( $in, $tijdstip ) {
+	private function record( $in, $tijdstip, $order = null ) {
 		$title = $this->t( 'rec_title', $in['bestelnr'] ? $in['bestelnr'] : $this->t( 'rec_no_nr' ), $in['naam'] );
 
+		// De volledige verklaring staat in de inhoud; het beheer toont die in de lijst.
 		$content  = $this->t( 'rec_naam' ) . ": {$in['naam']}\n";
 		$content .= $this->t( 'rec_email' ) . ": {$in['email']}\n";
 		$content .= $this->t( 'rec_bestelnr' ) . ": {$in['bestelnr']}\n";
 		$content .= $this->t( 'rec_besteldatum' ) . ": {$in['besteldatum']}\n";
 		$content .= $this->t( 'rec_reden' ) . ": {$in['reden']}\n";
 		$content .= $this->t( 'rec_tijdstip' ) . ": {$tijdstip}\n";
+		if ( $order ) {
+			$content .= $this->t( 'rec_order' ) . ': #' . $order->get_id() . "\n";
+		}
 
 		$id = wp_insert_post(
 			array(
@@ -475,6 +736,9 @@ class D072_Herroeping {
 			update_post_meta( $id, '_d072_email', $in['email'] );
 			update_post_meta( $id, '_d072_bestelnr', $in['bestelnr'] );
 			update_post_meta( $id, '_d072_tijdstip', $tijdstip );
+			if ( $order ) {
+				update_post_meta( $id, '_d072_order_id', $order->get_id() );
+			}
 		}
 
 		return $id;
@@ -493,6 +757,12 @@ class D072_Herroeping {
 		);
 	}
 
+	/**
+	 * Ontvangstbevestiging naar de klant.
+	 *
+	 * @return bool Of de mail is aangenomen voor verzending. De uitkomst komt op het
+	 *              bedankscherm, in de melding aan de eigenaar en bij de herroeping in het beheer.
+	 */
 	private function mail_consument( $in, $tijdstip ) {
 		$shop = $this->opt( 'shopnaam' );
 		$body = $this->email_wrap(
@@ -504,7 +774,7 @@ class D072_Herroeping {
 			. '<p style="margin:14px 0 0;">' . esc_html( $this->t( 'mail_c_regards' ) ) . '<br>' . esc_html( $shop ) . '</p>'
 		);
 
-		wp_mail(
+		return (bool) wp_mail(
 			$in['email'],
 			$this->t( 'mail_c_subject', $shop ),
 			$body,
@@ -512,24 +782,38 @@ class D072_Herroeping {
 		);
 	}
 
-	private function mail_eigenaar( $in, $tijdstip, $id ) {
-		$link = $id && ! is_wp_error( $id ) ? get_edit_post_link( $id, '' ) : '';
+	/**
+	 * Melding naar de eigenaar.
+	 *
+	 * @return bool Of de mail is aangenomen voor verzending.
+	 */
+	private function mail_eigenaar( $in, $tijdstip, $id, $order = null, $klant_mail_ok = true ) {
+		$accent = $this->accent();
+
+		$warning = '';
+		if ( ! $klant_mail_ok ) {
+			$warning = '<p style="margin:0 0 14px;padding:12px 14px;background:#fdecec;border:1px solid #f3b4b4;color:#7a1616;border-radius:7px;"><strong>' . esc_html( $this->t( 'mail_o_nomail' ) ) . '</strong></p>';
+		}
 
 		$extra = '';
-		$order = $this->find_order( $in );
 		if ( $order ) {
-			$extra = '<p style="margin:14px 0 0;"><strong>' . esc_html( $this->t( 'mail_o_wc' ) ) . '</strong> #' . esc_html( $order->get_id() ) . ' (' . esc_html( wc_get_order_status_name( $order->get_status() ) ) . ')</p>';
+			$extra = '<p style="margin:14px 0 0;"><strong>' . esc_html( $this->t( 'mail_o_wc' ) ) . '</strong> #' . esc_html( $order->get_id() ) . ' (' . esc_html( wc_get_order_status_name( $order->get_status() ) ) . ')'
+				. ' <a href="' . esc_url( $order->get_edit_order_url() ) . '" style="color:' . esc_attr( $accent ) . ';">' . esc_html( $this->t( 'mail_o_order' ) ) . '</a></p>';
 		}
+
+		// De lijst met herroepingen; daar staat de volledige verklaring per regel.
+		$link = admin_url( 'edit.php?post_type=' . self::CPT );
 
 		$body = $this->email_wrap(
 			$this->t( 'mail_o_title' ),
-			'<p style="margin:0 0 14px;">' . esc_html( $this->t( 'mail_o_intro' ) ) . '</p>'
+			$warning
+			. '<p style="margin:0 0 14px;">' . esc_html( $this->t( 'mail_o_intro' ) ) . '</p>'
 			. $this->detail_table( $in, $tijdstip )
 			. $extra
-			. ( $link ? '<p style="margin:14px 0 0;"><a href="' . esc_url( $link ) . '" style="color:' . esc_attr( $this->accent() ) . ';">' . esc_html( $this->t( 'mail_o_dashboard' ) ) . '</a></p>' : '' )
+			. '<p style="margin:14px 0 0;"><a href="' . esc_url( $link ) . '" style="color:' . esc_attr( $accent ) . ';">' . esc_html( $this->t( 'mail_o_dashboard' ) ) . '</a></p>'
 		);
 
-		wp_mail(
+		return (bool) wp_mail(
 			$this->opt( 'eigenaar_email' ),
 			$this->t( 'mail_o_subject', $in['bestelnr'] ? $in['bestelnr'] : $in['naam'] ),
 			$body,
@@ -537,14 +821,24 @@ class D072_Herroeping {
 		);
 	}
 
+	/**
+	 * Zoekt de WooCommerce-bestelling bij de verklaring. Elk getal in het veld is
+	 * een kandidaat ("#1234", "Bestelling 1234 van 12-06"); de bestelling telt
+	 * alleen als het factuur-e-mailadres gelijk is aan het opgegeven adres.
+	 */
 	private function find_order( $in ) {
 		if ( ! function_exists( 'wc_get_order' ) || '' === $in['bestelnr'] ) {
 			return null;
 		}
-		$num   = preg_replace( '/[^0-9]/', '', $in['bestelnr'] );
-		$order = $num ? wc_get_order( (int) $num ) : null;
-		if ( $order && strtolower( $order->get_billing_email() ) === strtolower( $in['email'] ) ) {
-			return $order;
+		if ( ! preg_match_all( '/\d+/', $in['bestelnr'], $m ) ) {
+			return null;
+		}
+		foreach ( array_slice( array_unique( $m[0] ), 0, 5 ) as $num ) {
+			$order = (int) $num > 0 ? wc_get_order( (int) $num ) : null;
+			// Alleen echte bestellingen: een terugbetaling heeft geen factuuradres.
+			if ( $order instanceof WC_Order && strtolower( $order->get_billing_email() ) === strtolower( $in['email'] ) ) {
+				return $order;
+			}
 		}
 		return null;
 	}
@@ -620,11 +914,12 @@ class D072_Herroeping {
 
 	private function field( $name, $label, $value, $type = 'text', $required = true, $hint = '' ) {
 		$req = $required ? ' <span class="d072-req">*</span>' : '';
+		$max = isset( self::MAXLEN[ $name ] ) ? ' maxlength="' . (int) self::MAXLEN[ $name ] . '"' : '';
 		$out = '<div class="d072-field"><label for="d072_' . esc_attr( $name ) . '">' . esc_html( $label ) . $req . '</label>';
 		if ( 'textarea' === $type ) {
-			$out .= '<textarea id="d072_' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" rows="3">' . esc_textarea( $value ) . '</textarea>';
+			$out .= '<textarea id="d072_' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" rows="3"' . $max . '>' . esc_textarea( $value ) . '</textarea>';
 		} else {
-			$out .= '<input id="d072_' . esc_attr( $name ) . '" type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"' . ( $required ? ' required' : '' ) . '>';
+			$out .= '<input id="d072_' . esc_attr( $name ) . '" type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"' . $max . ( $required ? ' required' : '' ) . '>';
 		}
 		if ( $hint ) {
 			$out .= '<p class="hint">' . esc_html( $hint ) . '</p>';
@@ -693,6 +988,9 @@ class D072_Herroeping {
 		$html .= '<form method="post" action="' . esc_url( $action ) . '" style="margin-top:22px;">';
 		$html .= wp_nonce_field( self::NONCE, self::NONCE, true, false );
 		$html .= '<input type="hidden" name="d072_step" value="verwerk">';
+		// Het token wijst naar de invoer die hierboven staat; die wordt vastgelegd.
+		// De verborgen velden dienen alleen om het formulier opnieuw te vullen als het token is verlopen.
+		$html .= '<input type="hidden" name="d072_token" value="' . esc_attr( $this->issue_token( $in ) ) . '">';
 		foreach ( array( 'naam', 'email', 'bestelnr', 'besteldatum', 'reden' ) as $k ) {
 			$html .= '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $in[ $k ] ) . '">';
 		}
@@ -704,11 +1002,28 @@ class D072_Herroeping {
 		return $html;
 	}
 
-	private function view_done( $in, $tijdstip ) {
-		$html  = '<h1>' . esc_html( $this->t( 'done_h1' ) ) . '</h1>';
-		$html .= '<div class="d072-ok">' . esc_html( $this->t( 'done_msg', mysql2date( $this->t( 'date_long' ), $tijdstip ), $in['email'] ) ) . '</div>';
+	private function view_done( $in, $tijdstip, $mail_ok = true ) {
+		$datum = mysql2date( $this->t( 'date_long' ), $tijdstip );
+
+		$html = '<h1>' . esc_html( $this->t( 'done_h1' ) ) . '</h1>';
+		if ( $mail_ok ) {
+			$html .= '<div class="d072-ok">' . esc_html( $this->t( 'done_msg', $datum, $in['email'] ) ) . '</div>';
+		} else {
+			// Geen bevestiging per mail: dan is deze pagina het bewijs dat de klant in handen heeft.
+			$html .= '<div class="d072-errors">' . esc_html( $this->t( 'done_msg_nomail', $datum, $in['email'], $this->opt( 'shopnaam' ) ) ) . '</div>';
+		}
 		$html .= $this->detail_table( $in, $tijdstip );
 		$html .= '<a class="d072-back" href="' . esc_url( home_url( '/' ) ) . '">' . esc_html( $this->t( 'back_to_site' ) ) . '</a>';
+		return $html;
+	}
+
+	/** Bevestigingspagina waarvan het token niet (meer) bekend is. Toont geen gegevens. */
+	private function view_expired( $action = '' ) {
+		$action = $action ? $action : $this->form_url();
+
+		$html  = '<h1>' . esc_html( $this->t( 'form_h1' ) ) . '</h1>';
+		$html .= '<p class="d072-lede">' . esc_html( $this->t( 'done_expired' ) ) . '</p>';
+		$html .= '<a class="d072-btn-ghost" href="' . esc_url( $action ) . '">' . esc_html( $this->t( 'form_h1' ) ) . '</a>';
 		return $html;
 	}
 
